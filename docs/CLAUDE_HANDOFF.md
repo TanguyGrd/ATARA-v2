@@ -1,5 +1,7 @@
 # Passation — revue indépendante par Claude Code
 
+> Mise à jour de publication : dépôt privé [TanguyGrd/ATARA-v2](https://github.com/TanguyGrd/ATARA-v2), [PR nº 1 en brouillon](https://github.com/TanguyGrd/ATARA-v2/pull/1), branche `dev/local-payment-foundation` vers `main`. Le socle original `3de0bca` et les 51 tests sont préservés. Les mentions de blocage ci-dessous décrivent la mission initiale ; voir [PUBLICATION.md](PUBLICATION.md) pour l’état courant et les vérifications relancées.
+
 ## Mandat
 
 Examiner indépendamment cette première livraison. Chercher les contournements de la frontière d’autorisation, les erreurs de persistance et les garanties excessives dans les documents. Ne pas supposer que les tests prouvent la sécurité globale. Ne pas connecter de portefeuille, ne pas déployer et ne pas utiliser de clé ou fonds réel pendant cette revue.

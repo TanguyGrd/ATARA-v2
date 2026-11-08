@@ -1,5 +1,7 @@
 # État de livraison — 8 novembre 2026
 
+> Rapport historique de la première livraison locale. Le dépôt privé est désormais publié et la [PR nº 1](https://github.com/TanguyGrd/ATARA-v2/pull/1) est ouverte en brouillon. Les constats de blocage qui suivent sont conservés pour traçabilité ; l’état courant figure dans [PUBLICATION.md](PUBLICATION.md).
+
 ## GitHub : opération bloquée
 
 `gh auth status` confirme le compte actif **TanguyGrd**. La lecture de `TanguyGrd/ATARA-v2` répond 404 / dépôt non résolu. La commande autorisée demandée a été tentée :
