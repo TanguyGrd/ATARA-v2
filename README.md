@@ -1,4 +1,59 @@
 # ATARA V2
 
-Socle local de confidentialité financière et d’autorisations de paiement pour agents.
-Première livraison en préparation ; aucun portefeuille ni fonds réel.
+ATARA vise une infrastructure financière locale, non custodiale et modulaire : l’utilisateur garde ses clés, un agent propose un paiement et un moteur déterministe applique les permissions du propriétaire.
+
+**Cette livraison est un prototype de simulation. Aucun portefeuille Monero, aucune clé de portefeuille, aucun fonds et aucune diffusion réseau de transaction.** `monero-stagenet` désigne le réseau cible du protocole ; les destinataires actuels sont exclusivement des alias `mock:…`.
+
+## Essayer le socle
+
+Prérequis : Linux ou macOS, Node.js **24.22.1** (branche 24), npm. Les tests ont été exécutés sur Linux. Windows n’est pas pris en charge par le transport Unix de cette livraison.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run demo
+```
+
+La démonstration utilise un état temporaire sous `work/`, émet une permission fictive, vérifie le refus sans confirmation humaine, simule l’action du propriétaire, obtient un paiement simulé et refuse son rejeu. Elle ne contacte aucun fournisseur IA ou de paiement. Ses jetons restent en mémoire.
+
+## Fonctionnalités livrées
+
+- Demandes de paiement strictement validées ; montants entiers `bigint` exprimés en unités atomiques XMR.
+- Permissions immuables, propres à un agent, avec destinataires autorisés, dates de validité, plafond par paiement, plafond quotidien UTC et plafond sur toute la permission.
+- Réservation conservatrice du montant **et du maximum des frais** ; aucune restitution automatique du budget dans cette version.
+- Confirmation humaine hors de l’API agent, liée par SHA-256 à l’intégralité de la demande et à son expiration.
+- Authentification par jeton aléatoire, conservé uniquement sous forme de condensat dans le registre ; révocation du jeton ou de la permission.
+- Unicité persistante de `requestId`, `paymentId` et du condensat du nonce ; réservation SQLite avant toute invocation de l’adaptateur.
+- API HTTP sur **socket Unix seulement**, fichier de socket `0600` et répertoires `0700` ; aucun port TCP ni accès navigateur.
+- Refus des nouvelles tentatives lorsque le résultat d’un paiement est incertain, y compris après un arrêt du processus.
+
+## Modules
+
+| Répertoire | Responsabilité |
+| --- | --- |
+| `packages/private-wallet` | CORE 1 : contrat d’adaptation et adaptateur simulé ; aucun portefeuille réel |
+| `packages/agent-payment-security` | CORE 2 : décision pure, registre durable, orchestration |
+| `packages/privacy-infrastructure` | CORE 3 : minimisation, condensats standards, restrictions des fichiers et événements fixes |
+| `packages/protocol` | Contrats TypeScript et validation stricte partagés |
+| `apps/local-gateway` | Transport local et commandes réservées au propriétaire |
+| `tests` | Tests du protocole, permissions, transport, concurrence et reprise |
+
+## Documentation et revue
+
+- [Architecture et décisions](docs/ARCHITECTURE.md)
+- [Modèle de menaces et limites](docs/THREAT_MODEL.md)
+- [Audit V1 avec preuves au commit examiné](docs/V1_AUDIT.md)
+- [API locale et commandes du propriétaire](docs/LOCAL_API.md)
+- [Prochaine intégration Monero stagenet](docs/MONERO_STAGENET_PLAN.md)
+- [Confidentialité et périmètre réglementaire](docs/PRIVACY_AND_COMPLIANCE.md)
+- [Dépendances et vérifications](docs/DEPENDENCIES.md)
+- [Passation pour Claude Code](docs/CLAUDE_HANDOFF.md)
+- [État de livraison et publication GitHub](docs/DELIVERY.md)
+
+## Limites à connaître
+
+Ce prototype n’offre aucune garantie d’anonymat. Le journal SQLite et les permissions ne sont **pas chiffrés au repos** ; ils ne doivent contenir que des données fictives. Les permissions de fichiers ne protègent pas d’un logiciel capable d’agir sous le même compte OS, ni de root. Un modèle auquel on donne un terminal ayant ces droits peut contourner la séparation propriétaire/agent : cette configuration est exclue du modèle de sécurité.
+
+Les trois CORE sont séparés par des contrats, mais s’exécutent encore dans le même processus. Le futur signataire devra disposer d’une isolation effective et vérifier lui-même les autorisations. L’adaptateur Monero reste désactivé jusqu’à la revue indépendante. Aucune construction ZK spécifique, smart contract Monero, stablecoin natif ou intégration Zcash n’est incluse.
+
+La cible est un logiciel ouvert ; la licence de distribution reste à décider par les ayants droit. Le package est provisoirement `UNLICENSED`. Aucun code V1 n’a été copié. Aucun workflow de déploiement ou d’Actions payantes n’est activé.
