@@ -1,3 +1,4 @@
+import { simulationStore, provisionSimulationLimits } from './simulation-witness.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -22,7 +23,8 @@ export function temp(): string {
 export function fixture(overrides: Partial<Policy> = {}) {
   const dir = temp();
   const token = randomBytes(32).toString('base64url');
-  const store = new PaymentStore(join(dir,'state'));
+  const store = simulationStore(join(dir,'state'));
+  provisionSimulationLimits(store);
   store.registerAgent('agent-test',token);
   store.setAgentLimit('agent-test','18446744073709551615');
   store.installPolicy(policy(overrides));

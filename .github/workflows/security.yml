@@ -2,16 +2,16 @@ name: Security regression
 on:
   pull_request:
   push:
-    branches: [fix/security-agent-isolation-global-caps]
+    branches: [fix/shared-wallet-limits-rollback-guard]
 permissions:
   contents: read
 concurrency:
-  group: security-${{ github.ref }}
+  group: security-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -26,7 +26,7 @@ jobs:
       - run: npm audit --audit-level=low
   isolation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -35,6 +35,19 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node scripts/test-isolation.mjs
+  benchmark:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - run: npm run benchmark -- 5000
   incompatible-runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

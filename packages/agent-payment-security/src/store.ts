@@ -1,8 +1,10 @@
 import '../../../scripts/runtime-guard.mjs';
+import { createHash, randomUUID } from 'node:crypto';
+import type { Checkpoint, SimulationWitness } from './witness.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { authorize } from './engine.ts';
-import { PaymentError, fail, id, parsePayment, parsePolicy, time, atomic } from '../../protocol/src/index.ts';
+import { PaymentError, fail, id, parsePayment, parsePolicy, time, atomic, mockRecipient } from '../../protocol/src/index.ts';
 import type { PaymentRequest, Policy } from '../../protocol/src/index.ts';
 import { equalHash, hash, paymentDigest, privateDirectory, privateFile, tokenHash } from '../../privacy-infrastructure/src/index.ts';
 
@@ -14,8 +16,9 @@ type PolicyRow = { document: string; revoked: number };
 // pay/status are exposed to agents. Filesystem access is an OWNER capability.
 export class PaymentStore {
   #db: DatabaseSync;
+  #witness: SimulationWitness | undefined;
   readonly directory: string;
-  constructor(directory: string) {
+  constructor(directory: string, options: { simulationWitness?: SimulationWitness } = {}) {
     this.directory = privateDirectory(directory);
     const file = join(this.directory, 'payments.sqlite');
     privateFile(file);
@@ -41,17 +44,82 @@ export class PaymentStore {
         CREATE INDEX IF NOT EXISTS payments_policy ON payments(policy_id, reserved_at);
       `);
       const version = this.#db.prepare("SELECT value FROM metadata WHERE key='schema_version'").get();
-      if (version?.value === '1') {
-        this.#transaction(() => { this.#db.prepare("UPDATE metadata SET value='2' WHERE key='schema_version'").run(); });
-      } else if (version?.value !== '2') fail('UNSUPPORTED_STATE_VERSION', 503);
+      if (!['1','2','3'].includes(String(version?.value))) fail('UNSUPPORTED_STATE_VERSION', 503);
+      this.#transaction(() => {
+        this.#db.exec(`
+          CREATE TABLE IF NOT EXISTS wallet_limits (singleton INTEGER PRIMARY KEY CHECK(singleton=1), max_total TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))) STRICT;
+          CREATE TABLE IF NOT EXISTS recipients (id TEXT PRIMARY KEY, max_total TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))) STRICT;
+          CREATE TABLE IF NOT EXISTS recipient_aliases (alias TEXT PRIMARY KEY, recipient_id TEXT NOT NULL REFERENCES recipients(id)) STRICT;
+        `);
+        if (!this.#db.prepare("PRAGMA table_info(payments)").all().some(c => c.name === 'recipient_id')) {
+          // Historical rows have no trustworthy recipient attribution. Preserve
+          // them as NULL and freeze payment execution until controlled reconciliation.
+          this.#db.exec('ALTER TABLE payments ADD COLUMN recipient_id TEXT REFERENCES recipients(id)');
+        }
+        this.#db.exec('CREATE INDEX IF NOT EXISTS payments_recipient ON payments(recipient_id)');
+        this.#db.prepare("INSERT OR IGNORE INTO metadata VALUES ('wallet_id',?)").run(randomUUID());
+        this.#db.exec("INSERT OR IGNORE INTO metadata VALUES ('witness_sequence','0'); UPDATE metadata SET value='3' WHERE key='schema_version'");
+      });
+      this.#witness = options.simulationWitness;
+      if (this.#witness && this.#witness.assurance !== 'simulation-only') fail('UNQUALIFIED_WITNESS', 503);
     } catch (error) { this.#db.close(); throw error; }
   }
-  close(): void { this.#db.close(); }
+  close(): void { this.#db.close(); this.#witness?.close(); }
+
+  #checkpoint(): Checkpoint {
+    // Standard SHA-256 integrity fingerprint, not encryption or an independent
+    // rollback witness. Explicit ordering detects partial/table-only restores.
+    const digest = createHash('sha256').update('atara-financial-state-v3\n');
+    const scans = [
+      "SELECT key,value FROM metadata WHERE key != 'witness_sequence' ORDER BY key",
+      'SELECT * FROM credentials ORDER BY agent_id', 'SELECT * FROM agent_limits ORDER BY agent_id',
+      'SELECT * FROM policies ORDER BY id', 'SELECT * FROM wallet_limits ORDER BY singleton',
+      'SELECT * FROM recipients ORDER BY id', 'SELECT * FROM recipient_aliases ORDER BY alias',
+      'SELECT * FROM approvals ORDER BY digest', 'SELECT * FROM payments ORDER BY request_id',
+    ];
+    for (const query of scans) {
+      digest.update(query+'\n');
+      for (const row of this.#db.prepare(query).iterate()) digest.update(JSON.stringify(row)+'\n');
+    }
+    return { walletId: String(this.#db.prepare("SELECT value FROM metadata WHERE key='wallet_id'").get()!.value),
+      sequence: String(this.#db.prepare("SELECT value FROM metadata WHERE key='witness_sequence'").get()!.value), digest: digest.digest('hex') };
+  }
+  // Explicitly simulation-only enrollment. No hardware/OS/remote authority has
+  // been qualified; no CLI, HTTP route or environment toggle can enable it.
+  enrollSimulationWitness(): void {
+    if (!this.#witness) fail('ROLLBACK_PROTECTION_UNAVAILABLE', 503);
+    this.#db.exec('BEGIN IMMEDIATE');
+    try {
+      const tip = this.#checkpoint();
+      if (tip.sequence !== '0' || this.#db.prepare('SELECT 1 FROM payments LIMIT 1').get()) fail('WITNESS_ENROLLMENT_FORBIDDEN', 503);
+      this.#witness.enroll(tip);
+      this.#db.exec('COMMIT');
+    } catch (error) { this.#db.exec('ROLLBACK'); throw error; }
+  }
+  rollbackStatus(): { paymentsEnabled: false; witness: 'unavailable' | 'simulation-only'; walletId: string } {
+    return { paymentsEnabled: false, witness: this.#witness ? 'simulation-only' : 'unavailable', walletId: this.#checkpoint().walletId };
+  }
+  assertPaymentExecution(): void { this.#requireWitness(); }
+  #requireWitness(): void {
+    if (!this.#witness) fail('ROLLBACK_PROTECTION_UNAVAILABLE', 503);
+  }
 
   #transaction<T>(fn: () => T): T {
     this.#db.exec('BEGIN IMMEDIATE');
     try {
+      const before = this.#witness ? this.#checkpoint() : undefined;
+      if (before) this.#witness!.verify(before);
       const result = fn();
+      if (before) {
+        const after = this.#checkpoint();
+        if (after.digest !== before.digest) {
+          after.sequence = (BigInt(before.sequence)+1n).toString();
+          this.#db.prepare("UPDATE metadata SET value=? WHERE key='witness_sequence'").run(after.sequence);
+          // Write-ahead independent authority: a crash before SQLite COMMIT
+          // leaves a mismatch and BLOCKS. Never rewind or auto-enroll a witness.
+          this.#witness!.advance(before,after);
+        }
+      }
       this.#db.exec('COMMIT');
       return result;
     } catch (error) { this.#db.exec('ROLLBACK'); throw error; }
@@ -78,7 +146,7 @@ export class PaymentStore {
 
   registerAgent(agentId: string, token: string): void {
     if (!id(agentId)) fail('INVALID_AGENT', 400);
-    this.#db.prepare('INSERT INTO credentials(agent_id,digest) VALUES (?,?)').run(agentId, tokenHash(token));
+    this.#transaction(() => { this.#db.prepare('INSERT INTO credentials(agent_id,digest) VALUES (?,?)').run(agentId, tokenHash(token)); });
   }
   // Owner-only lifetime ceiling. No limit installed means no spending, including
   // migrated v1 credentials. Lowering it never deletes historical reservations.
@@ -88,6 +156,70 @@ export class PaymentStore {
     this.#transaction(() => {
       if (!this.#db.prepare('SELECT 1 FROM credentials WHERE agent_id=?').get(agentId)) fail('AGENT_NOT_FOUND', 404);
       this.#db.prepare('INSERT INTO agent_limits(agent_id,max_total) VALUES (?,?) ON CONFLICT(agent_id) DO UPDATE SET max_total=excluded.max_total').run(agentId, limit.toString());
+    });
+  }
+  setWalletLimit(maxTotalAtomic: string): void {
+    const limit = atomic(maxTotalAtomic, true).toString();
+    this.#transaction(() => { this.#db.prepare('INSERT INTO wallet_limits(singleton,max_total) VALUES (1,?) ON CONFLICT(singleton) DO UPDATE SET max_total=excluded.max_total').run(limit); });
+  }
+  revokeWallet(): void {
+    this.#transaction(() => { this.#db.prepare('UPDATE wallet_limits SET revoked=1 WHERE singleton=1').run(); });
+  }
+  setRecipientLimit(recipientId: string, maxTotalAtomic: string): void {
+    if (!id(recipientId)) fail('INVALID_RECIPIENT_ID', 400);
+    const limit = atomic(maxTotalAtomic, true).toString();
+    this.#transaction(() => { this.#db.prepare('INSERT INTO recipients(id,max_total) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET max_total=excluded.max_total').run(recipientId,limit); });
+  }
+  bindRecipientAlias(alias: string, recipientId: string): void {
+    if (!mockRecipient(alias) || !id(recipientId)) fail('INVALID_RECIPIENT_ALIAS', 400);
+    this.#transaction(() => {
+      if (!this.#db.prepare('SELECT 1 FROM recipients WHERE id=?').get(recipientId)) fail('RECIPIENT_NOT_FOUND', 404);
+      if (this.#db.prepare('SELECT 1 FROM recipient_aliases WHERE alias=?').get(alias)) fail('RECIPIENT_ALIAS_IMMUTABLE', 409);
+      this.#db.prepare('INSERT INTO recipient_aliases(alias,recipient_id) VALUES (?,?)').run(alias,recipientId);
+    });
+  }
+  revokeRecipient(recipientId: string): void {
+    this.#transaction(() => {
+      const result = this.#db.prepare('UPDATE recipients SET revoked=1 WHERE id=?').run(recipientId);
+      if (result.changes !== 1) fail('RECIPIENT_NOT_FOUND', 404);
+    });
+  }
+  #sum(query: string, ...values: string[]): bigint {
+    let total = 0n;
+    // SQLite SUM/CAST would overflow signed int64 for valid uint64 amounts.
+    for (const row of this.#db.prepare(query).iterate(...values)) total += BigInt(String(row.cost));
+    return total;
+  }
+  #sharedBudgets(p: PaymentRequest): string {
+    if (this.#db.prepare('SELECT 1 FROM payments WHERE recipient_id IS NULL LIMIT 1').get()) fail('LEGACY_ACCOUNTING_RECONCILIATION_REQUIRED', 503);
+    const wallet = this.#db.prepare('SELECT max_total,revoked FROM wallet_limits WHERE singleton=1').get();
+    if (!wallet) fail('WALLET_LIMIT_REQUIRED');
+    if (wallet.revoked !== 0) fail('WALLET_REVOKED');
+    const cost = BigInt(p.amountAtomic)+BigInt(p.maxFeeAtomic);
+    if (this.#sum('SELECT cost FROM payments')+cost > BigInt(String(wallet.max_total))) fail('WALLET_TOTAL_LIMIT');
+    const recipient = this.#db.prepare('SELECT r.id,r.max_total,r.revoked FROM recipient_aliases a JOIN recipients r ON r.id=a.recipient_id WHERE a.alias=?').get(p.recipient);
+    if (!recipient) fail('RECIPIENT_LIMIT_REQUIRED');
+    if (recipient.revoked !== 0) fail('RECIPIENT_REVOKED');
+    const recipientId = String(recipient.id);
+    if (this.#sum('SELECT cost FROM payments WHERE recipient_id=?',recipientId)+cost > BigInt(String(recipient.max_total))) fail('RECIPIENT_TOTAL_LIMIT');
+    return recipientId;
+  }
+  walletExposure(): { stateAssurance: 'unverified' | 'simulation-only'; walletId: string; globalLimit: bigint | null; revoked: boolean; reservedAndSpent: bigint; unattributed: bigint; agents: { agentId: string; limit: bigint | null; revoked: boolean; reservedAndSpent: bigint }[]; recipients: { recipientId: string; limit: bigint; revoked: boolean; reservedAndSpent: bigint }[] } {
+    return this.#transaction(() => {
+      const wallet = this.#db.prepare('SELECT max_total,revoked FROM wallet_limits WHERE singleton=1').get();
+      return {
+        stateAssurance: this.#witness ? 'simulation-only' : 'unverified',
+        walletId: String(this.#db.prepare("SELECT value FROM metadata WHERE key='wallet_id'").get()!.value),
+        globalLimit: wallet ? BigInt(String(wallet.max_total)) : null, revoked: wallet?.revoked === 1,
+        reservedAndSpent: this.#sum('SELECT cost FROM payments'), unattributed: this.#sum('SELECT cost FROM payments WHERE recipient_id IS NULL'),
+        agents: this.#db.prepare('SELECT c.agent_id,c.revoked,l.max_total FROM credentials c LEFT JOIN agent_limits l USING(agent_id) ORDER BY c.agent_id').all().map(row => ({
+          agentId: String(row.agent_id), limit: row.max_total === null ? null : BigInt(String(row.max_total)), revoked: row.revoked === 1, reservedAndSpent: this.#agentSpent(String(row.agent_id)),
+        })),
+        recipients: this.#db.prepare('SELECT id,max_total,revoked FROM recipients ORDER BY id').all().map(row => ({
+          recipientId: String(row.id), limit: BigInt(String(row.max_total)), revoked: row.revoked === 1,
+          reservedAndSpent: this.#sum('SELECT cost FROM payments WHERE recipient_id=?',String(row.id)),
+        })),
+      };
     });
   }
   #agentSpent(agentId: string): bigint {
@@ -123,8 +255,10 @@ export class PaymentStore {
   }
   revokeAgent(agentId: string): void {
     if (!id(agentId)) fail('INVALID_AGENT', 400);
-    const result = this.#db.prepare('UPDATE credentials SET revoked=1 WHERE agent_id=?').run(agentId);
-    if (result.changes !== 1) fail('AGENT_NOT_FOUND', 404);
+    this.#transaction(() => {
+      const result = this.#db.prepare('UPDATE credentials SET revoked=1 WHERE agent_id=?').run(agentId);
+      if (result.changes !== 1) fail('AGENT_NOT_FOUND', 404);
+    });
   }
   authenticate(token: string): string {
     const digest = tokenHash(token);
@@ -135,11 +269,13 @@ export class PaymentStore {
   installPolicy(value: unknown): void {
     const p = parsePolicy(value);
     // INSERT only: changing/reusing a policy id must never reset its budget.
-    this.#db.prepare('INSERT INTO policies(id,agent_id,document) VALUES (?,?,?)').run(p.id, p.agentId, JSON.stringify(p));
+    this.#transaction(() => { this.#db.prepare('INSERT INTO policies(id,agent_id,document) VALUES (?,?,?)').run(p.id, p.agentId, JSON.stringify(p)); });
   }
   revokePolicy(policyId: string): void {
-    const result = this.#db.prepare('UPDATE policies SET revoked=1 WHERE id=?').run(policyId);
-    if (result.changes !== 1) fail('POLICY_NOT_FOUND', 404);
+    this.#transaction(() => {
+      const result = this.#db.prepare('UPDATE policies SET revoked=1 WHERE id=?').run(policyId);
+      if (result.changes !== 1) fail('POLICY_NOT_FOUND', 404);
+    });
   }
   #policy(policyId: string): { policy: Policy; revoked: boolean } {
     const row = this.#db.prepare('SELECT document,revoked FROM policies WHERE id=?').get(policyId) as PolicyRow | undefined;
@@ -173,6 +309,8 @@ export class PaymentStore {
       if (!agent || agent.revoked !== 0) fail('AGENT_REVOKED');
       authorize(p,policy,{ now, revoked, approved: true, ...this.#usage(policy.id,now) });
       this.#agentBudget(p);
+      this.#sharedBudgets(p);
+      this.#requireWitness();
       // Under BEGIN IMMEDIATE, duplicate handling is race-free and does not
       // mask unrelated SQLite errors (disk full, corruption, locking, etc.).
       const result = this.#db.prepare('INSERT INTO approvals(digest,expires_at) VALUES (?,?) ON CONFLICT(digest) DO NOTHING').run(digest,Math.min(p.expiresAt,policy.expiresAt));
@@ -191,19 +329,27 @@ export class PaymentStore {
       const approval = this.#db.prepare('SELECT expires_at FROM approvals WHERE digest=?').get(digest);
       authorize(p,policy,{ now, revoked, approved: !!approval && Number(approval.expires_at) > now, ...this.#usage(policy.id,now) });
       this.#agentBudget(p);
-      this.#db.prepare("INSERT INTO payments(request_id,payment_id,nonce_hash,agent_id,policy_id,digest,cost,reserved_at,status) VALUES (?,?,?,?,?,?,?,?,'reserved')")
-        .run(p.requestId,p.paymentId,hash(p.nonce),p.agentId,p.policyId,digest,(BigInt(p.amountAtomic)+BigInt(p.maxFeeAtomic)).toString(),now);
+      const recipientId = this.#sharedBudgets(p);
+      this.#requireWitness();
+      this.#db.prepare("INSERT INTO payments(request_id,payment_id,nonce_hash,agent_id,policy_id,digest,cost,reserved_at,recipient_id,status) VALUES (?,?,?,?,?,?,?,?,?,'reserved')")
+        .run(p.requestId,p.paymentId,hash(p.nonce),p.agentId,p.policyId,digest,(BigInt(p.amountAtomic)+BigInt(p.maxFeeAtomic)).toString(),now,recipientId);
       this.#db.prepare('DELETE FROM approvals WHERE digest=?').run(digest);
       return p;
     });
   }
   complete(requestId: string, reference: string): void {
     if (reference !== `mock:${requestId}`) fail('INVALID_ADAPTER_RESULT', 503);
-    const result = this.#db.prepare("UPDATE payments SET status='completed',reference=? WHERE request_id=? AND status='reserved'").run(reference,requestId);
-    if (result.changes !== 1) fail('INVALID_PAYMENT_STATE', 503);
+    this.#transaction(() => {
+      this.#requireWitness();
+      const result = this.#db.prepare("UPDATE payments SET status='completed',reference=? WHERE request_id=? AND status='reserved'").run(reference,requestId);
+      if (result.changes !== 1) fail('INVALID_PAYMENT_STATE', 503);
+    });
   }
   markUnknown(requestId: string): void {
-    this.#db.prepare("UPDATE payments SET status='unknown' WHERE request_id=? AND status='reserved'").run(requestId);
+    this.#transaction(() => {
+      this.#requireWitness();
+      this.#db.prepare("UPDATE payments SET status='unknown' WHERE request_id=? AND status='reserved'").run(requestId);
+    });
   }
   status(token: string, requestId: string): Receipt {
     const agentId = this.authenticate(token);

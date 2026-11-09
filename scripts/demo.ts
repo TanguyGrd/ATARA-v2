@@ -1,3 +1,4 @@
+import { simulationStore, provisionSimulationLimits } from '../tests/support/simulation-witness.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -13,7 +14,8 @@ import { startGateway } from '../apps/local-gateway/src/server.ts';
 const scratch = resolve('work');
 mkdirSync(scratch,{ recursive: true });
 const dir = mkdtempSync(join(scratch,'demo-'));
-const store = new PaymentStore(join(dir,'state'));
+const store = simulationStore(join(dir,'state'));
+provisionSimulationLimits(store,['mock:merchant-demo']);
 const token = randomBytes(32).toString('base64url');
 const now = Date.now();
 store.registerAgent('agent-demo',token);

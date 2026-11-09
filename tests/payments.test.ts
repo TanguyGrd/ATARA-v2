@@ -1,3 +1,4 @@
+import { simulationStore } from './support/simulation-witness.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -55,7 +56,7 @@ test('exact limit succeeds and budget persists after restart',async t => {
   try {
     await f.service.pay(f.token,payment({ amountAtomic: '900' }));
     f.store.close();
-    const reopened = new PaymentStore(join(f.dir,'state'));
+    const reopened = simulationStore(join(f.dir,'state'));
     try {
       const adapter = new MockPaymentAdapter();
       await assert.rejects(new PaymentService(reopened,adapter,() => NOW).pay(f.token,payment({ amountAtomic: '1', maxFeeAtomic: '0' })),code('TOTAL_LIMIT'));

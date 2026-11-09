@@ -1,3 +1,4 @@
+import { simulationStore } from './support/simulation-witness.ts';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ test('global cap counts fees across policies and survives revocation, expiry and
   f.store.installPolicy(policy({id:'policy-second'}));
   await f.service.pay(f.token,payment()); // 700, including fee
   f.store.revokePolicy('policy-test');
-  const other=new PaymentStore(join(f.dir,'state'));
+  const other=simulationStore(join(f.dir,'state'));
   try {
     assert.throws(()=>other.reserve(f.token,payment({policyId:'policy-second',amountAtomic:'201',maxFeeAtomic:'100'}),NOW),code('AGENT_TOTAL_LIMIT'));
     other.reserve(f.token,payment({policyId:'policy-second',amountAtomic:'200',maxFeeAtomic:'100'}),NOW);

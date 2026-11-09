@@ -15,7 +15,8 @@
     "example": "node scripts/prepare-example.ts",
     "admin": "node apps/local-gateway/src/admin.ts",
     "start": "node apps/local-gateway/src/main.ts",
-    "test:adversarial": "node --import ./scripts/runtime-guard.mjs scripts/adversarial-regressions.ts"
+    "test:adversarial": "node --import ./scripts/runtime-guard.mjs scripts/adversarial-regressions.ts",
+    "benchmark": "node --import ./scripts/runtime-guard.mjs scripts/benchmark-ledger.ts"
   },
   "devDependencies": {
     "@types/node": "24.10.1",

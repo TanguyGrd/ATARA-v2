@@ -5,3 +5,4 @@ work
 *.token
 *.sqlite*
 .env*
+**/.replay-*

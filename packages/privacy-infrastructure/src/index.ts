@@ -41,6 +41,6 @@ export function privateFile(path: string): void {
 }
 
 // No arbitrary free text, request values or identifiers can enter this event.
-export function operationalEvent(event: 'gateway_started' | 'gateway_stopped'): string {
+export function operationalEvent(event: 'gateway_started' | 'gateway_started_blocked' | 'gateway_stopped'): string {
   return JSON.stringify({ event, mode: 'simulation' });
 }
