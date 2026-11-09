@@ -1,5 +1,9 @@
 # Architecture retenue — première livraison
 
+> Après PR #6 : [diagnostic/qualification non acquise](ROOT_QUALIFICATION.md) et
+> [compteurs transactionnels](INCREMENTAL_ACCOUNTING.md). Production toujours bloquée,
+> aucun TPM enrôlé ni chiffrement actif. Les rapports antérieurs décrivent leur propre snapshot.
+
 > État courant CA-01/CA-02 : plafonds partagés implémentés ; exécution et approbation du gateway
 > bloquées faute de témoin non restaurable qualifié. Les exemples de paiement positifs sont des
 > simulations de test. Voir [CA01](CA01_SHARED_LIMITS.md) et [CA02](CA02_ROLLBACK_DESIGN.md).

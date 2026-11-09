@@ -1,5 +1,9 @@
 # ATARA V2
 
+> Après PR #6 : [diagnostic/qualification non acquise](docs/ROOT_QUALIFICATION.md) et
+> [compteurs transactionnels](docs/INCREMENTAL_ACCOUNTING.md). Production toujours bloquée,
+> aucun TPM enrôlé ni chiffrement actif. Les rapports antérieurs décrivent leur propre snapshot.
+
 ATARA vise une infrastructure financière locale, non custodiale et modulaire : l’utilisateur garde ses clés, un agent propose un paiement et un moteur déterministe applique les permissions du propriétaire.
 
 **Cette livraison est un prototype de simulation. Aucun portefeuille Monero, aucune clé de portefeuille, aucun fonds et aucune diffusion réseau de transaction.** `monero-stagenet` désigne le réseau cible du protocole ; les destinataires actuels sont exclusivement des alias `mock:…`.
