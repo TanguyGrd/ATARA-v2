@@ -33,3 +33,7 @@ Avant lancement réel, faire qualifier par un conseil compétent le rôle exact 
 La confidentialité doit protéger les usages légitimes sans promettre le contournement des obligations. Aucune procédure de conformité, identification ou filtrage n’est prétendue implémentée dans ce prototype fictif.
 
 Références consultées le 8 novembre 2026. Les textes et l’interprétation applicables devront être revérifiés au moment de la décision produit.
+
+## Stratégie locale après audit
+
+Voir [LOCAL_ENCRYPTION_PLAN.md](LOCAL_ENCRYPTION_PLAN.md) pour le périmètre SQLite/journaux/sauvegardes, la gestion des clés via coffre OS et les critères de migration. Ce document prépare le chiffrement, sans prétendre qu’il est livré. Le profil [isolé](ISOLATED_DEPLOYMENT.md) interdit à l’agent l’accès à l’état propriétaire ; les corrélations par temps, montant, identifiants et destinataires demeurent possibles pour un lecteur légitime de la base.

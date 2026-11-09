@@ -4,13 +4,14 @@
 
 Le propriétaire utilise la CLI. L’agent utilise seulement deux routes HTTP sur un socket Unix privé. Il n’existe aucune route d’approbation, création/révocation de permissions, export de clé, signature libre ou RPC arbitraire. Aucun fournisseur IA ni clé OpenAI n’est nécessaire.
 
-Le client de confiance attache le jeton en dehors du prompt du modèle. Ne pas donner au modèle les commandes d’administration ni un terminal capable de lire la base. La démonstration ne fournit pas encore un confinement OS entre un agent autonome et le propriétaire.
+Le client de confiance attache le jeton en dehors du prompt du modèle. Ne pas donner au modèle les commandes d’administration ni un terminal capable de lire la base. La démonstration directe reste un test local ; utiliser le [profil isolé](ISOLATED_DEPLOYMENT.md) pour tout agent capable d’exécuter du code.
 
 ## Préparation manuelle
 
 ```sh
 # Créer un jeton dans un fichier neuf 0600 ; aucun secret affiché.
 npm run admin -- create-agent .state agent-example .state/agent-example.token
+npm run admin -- set-agent-limit .state agent-example 2200
 
 # Générer des fichiers fictifs datés ; demande valable 120 secondes.
 npm run example
@@ -95,3 +96,36 @@ npm run admin -- revoke-agent .state agent-example
 Les permissions sont insérées une fois puis révocables ; un identifiant existant ne peut pas être réinstallé pour changer ou remettre à zéro ses plafonds. Le jeton d’agent n’a pas actuellement de date d’expiration propre : les permissions de paiement expirent, et le jeton peut être révoqué. La rotation requiert un nouvel identifiant d’agent et un consentement propriétaire sur de nouvelles permissions. La lecture de ses statuts reste possible avec un jeton actif après expiration d’une permission.
 
 Les plafonds sont propres à une permission, pas à tout le portefeuille. La révocation ne retire pas une opération déjà réservée. Aucun endpoint réseau distant, TLS, HMAC de requêtes spécifique, mécanisme de délégation de jeton ou effacement du journal n’est proposé dans cette version.
+
+## Administration ajoutée après audit
+
+Utiliser ces commandes dans le terminal propriétaire du profil [isolé](ISOLATED_DEPLOYMENT.md),
+jamais dans l'exécuteur agent. Le mode direct npm est réservé aux tests avec données fictives.
+
+```sh
+npm run admin -- set-agent-limit <state-dir> <agent-id> <max-total-atomic>
+npm run admin -- exposure <state-dir> <agent-id>
+```
+
+L'absence de plafond bloque avec `AGENT_LIMIT_REQUIRED`. `0` gèle les nouveaux paiements.
+Le plafond est une limite de coût à vie de cet agent, frais maximum réservés inclus ; les
+plafonds par permission continuent à s'appliquer. `AGENT_TOTAL_LIMIT` signifie que la somme
+de toutes les dépenses/réservations et du nouveau coût excède ce plafond. `reserved`, `unknown`
+et `completed` comptent, y compris sur permissions révoquées/expirées. Aucune limite commune
+entre agents distincts n'est encore implémentée. Seul le propriétaire peut modifier le plafond ;
+le baisser sous l'usage existant bloque la suite, le relever ne remet pas le compteur à zéro.
+L'approbation humaine ne réserve pas de budget et ne dispense jamais d'une nouvelle vérification
+atomique au paiement. La première réservation concurrente peut donc rendre une autre approbation
+inutilisable. Les doublons d'approbation en attente donnent `APPROVAL_ALREADY_PENDING` (409).
+
+`exposure` retourne des chaînes entières : `maxPossible` est la somme nominale des plafonds des
+permissions actives/non révoquées, `spentTotal` leur usage, `globalLimit` le plafond agent (ou null),
+`reservedAndSpent` l'usage à vie de toutes ses permissions. Une somme nominale de 2000 n'autorise
+pas 2000 si le plafond global vaut 1000. Aucun de ces champs n'est exposé via HTTP.
+
+Migration additive vers schéma 2 : les historiques/identifiants sont conservés, les anciens agents
+n'ont pas de plafond implicite. Les anciens binaires (schéma 1) refusent ce registre mis à niveau.
+Faire une sauvegarde cohérente propriétaire avant migration ; ne pas revenir à une copie antérieure
+pour réactiver un budget. Node hors `>=24.22.1 <25` est refusé à l'installation et aux entrées CLI.
+
+Pour les paiements incertains, suivre [UNKNOWN_RECONCILIATION.md](UNKNOWN_RECONCILIATION.md).
