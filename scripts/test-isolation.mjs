@@ -9,6 +9,12 @@ const agent = source => docker(['exec','-T','agent','node','--input-type=module'
 try {
   docker(['up','--build','-d']);
   assert.equal(owner(`import {existsSync} from 'node:fs'; console.log(existsSync('/opt/atara/tests/support/simulation-witness.ts'));`).trim(),'false');
+  owner(`import assert from 'node:assert/strict';
+    import {PaymentStore} from './packages/agent-payment-security/src/store.ts';
+    import {createSimulationSession} from './packages/agent-payment-security/src/witness.ts';
+    const fake={assurance:'simulation-only',enroll(){},verify(){},advance(){},close(){}};
+    assert.throws(()=>new PaymentStore('/tmp/rejected',{simulationWitness:fake}),e=>e.code==='UNQUALIFIED_WITNESS');
+    assert.throws(()=>createSimulationSession(fake),e=>e.code==='SIMULATION_TOOLING_UNAVAILABLE');`);
   let ready = false;
   for (let i=0;i<60;i++) {
     try { owner(`import {statSync} from 'node:fs'; statSync('/run/atara/gateway.sock');`); ready=true; break; }

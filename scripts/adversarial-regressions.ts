@@ -13,6 +13,8 @@ const cases=[
  ['security-audit/counter-audit-pr3/adversarial/07-backup-restore-budget-resurrection.ts',/Still blocked.*FINANCIAL_STATE_DIVERGENCE/,0,'PASS MODEL CA-02: restored DB disagrees with independent test witness'],
  ['security-audit/counter-audit-pr3/adversarial/08-admin-routes-not-http-reachable.ts',/PASS: set-agent-limit and exposure remain CLI-only/,0,'PASS: owner routes not reachable'],
  ['security-audit/counter-audit-pr3/adversarial/09-concurrent-approve-race.ts',/OK=1 APPROVAL_ALREADY_PENDING=19 other=\[\]/,0,'PASS: concurrent approvals, 1 success and 19 clean rejections'],
+ ['security-audit/counter-audit-pr5/adversarial/10-trivial-witness-acceptance.ts',/UNQUALIFIED_WITNESS/,1,'PASS: production rejects the no-op witness from PoC 10'],
+ ['security-audit/counter-audit-pr5/adversarial/11-wallet-backstop-confirms-ca01-fix.ts',/Blocked as expected: WALLET_TOTAL_LIMIT/,0,'PASS: wallet backstop survives incorrect recipient consolidation'],
 ] as const;
 const temporary:string[]=[];
 function adapt(source:string,path:string):string {
@@ -28,7 +30,8 @@ try {
   write(child,adapt(readFileSync('security-audit/counter-audit-pr3/adversarial/support/approve-child.ts','utf8'),child));
   for(const [original,expected,exit,label] of cases) {
     const path=dirname(original)+'/.replay-'+original.split('/').at(-1)!;
-    let source=adapt(readFileSync(original,'utf8'),path);
+    const untouched=readFileSync(original,'utf8');
+    let source=original.includes('/10-')||original.includes('/11-')?untouched:adapt(untouched,path);
     source=source.replace(/(store.registerAgent\(([^,]+),[^;]+;)/g,`$1\nstore.setAgentLimit($2,'${original.includes('/03-')?'1000':'18446744073709551615'}');`);
     // These are setup adaptations only: explicit simulator, owner fixture limits,
     // and subprocess entry points. Original attack requests/assertions are retained.

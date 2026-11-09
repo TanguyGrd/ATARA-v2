@@ -12,7 +12,7 @@ import { PaymentService } from '../packages/agent-payment-security/src/service.t
 import { MockPaymentAdapter } from '../packages/private-wallet/src/adapter.ts';
 import { hash, tokenHash } from '../packages/privacy-infrastructure/src/index.ts';
 import { paymentDigest } from '../packages/privacy-infrastructure/src/index.ts';
-import { simulationStore, provisionSimulationLimits, TestWitness } from './support/simulation-witness.ts';
+import { simulationStore, provisionSimulationLimits, TestWitness, SimulationPaymentStore } from './support/simulation-witness.ts';
 import { temp, payment, policy, NOW, code } from './support/fixtures.ts';
 
 function ledger(t: TestContext) {
@@ -72,8 +72,8 @@ test('independent witness commit followed by a crash before DB commit fails clos
 test('failure before independent witness advance rolls back and permits a safe retry', t=>{
   const l=ledger(t);l.close();
   const witness=new TestWitness(join(l.dir,'independent-test-witness/tip.sqlite'));
-  const advance=witness.advance.bind(witness);witness.advance=()=>{throw Error('injected unavailable witness');};
-  const s=new PaymentStore(l.state,{simulationWitness:witness});
+  witness.beforeAdvance=()=>{throw Error('injected unavailable witness');};
+  const s=new SimulationPaymentStore(l.state,witness);
   try {assert.throws(()=>s.reserve(l.token,payment(),NOW),/injected unavailable/);} finally{s.close();}
   const fresh=l.open();fresh.reserve(l.token,payment(),NOW);assert.equal(fresh.walletExposure().reservedAndSpent,700n);
 });

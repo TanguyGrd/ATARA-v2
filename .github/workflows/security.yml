@@ -2,7 +2,7 @@ name: Security regression
 on:
   pull_request:
   push:
-    branches: [fix/shared-wallet-limits-rollback-guard]
+    branches: [fix/witness-qualification-and-incremental-accounting]
 permissions:
   contents: read
 concurrency:
