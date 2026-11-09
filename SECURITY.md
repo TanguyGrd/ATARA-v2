@@ -11,3 +11,11 @@ Un résultat `unknown` ou `reserved` après un arrêt interdit tout nouvel essai
 Pour la revue, transmettre les constats dans un canal privé convenu avec le propriétaire du dépôt. Ne pas publier de secret ni de détail exploitable dans une issue publique. Aucun canal de signalement officiel V2 n’a encore été désigné.
 
 Voir [le modèle de menaces](docs/THREAT_MODEL.md) et [la passation](docs/CLAUDE_HANDOFF.md) avant toute intégration stagenet.
+
+## Après le contre-audit CA-01/CA-02
+
+Le gateway ne peut exécuter ni approuver de paiement faute de témoin indépendant non restaurable
+qualifié (`ROLLBACK_PROTECTION_UNAVAILABLE`). Le protocole testé utilise un modèle explicitement
+limité aux simulations, absent des images gateway/agent. Restaurer aussi ce modèle logiciel trompe
+le modèle : ce contrôle négatif est exécuté et publié. Voir `docs/CA02_ROLLBACK_DESIGN.md`.
+Les plafonds partagés sont implémentés ; SQLite reste non chiffré. Aucune connexion Monero.

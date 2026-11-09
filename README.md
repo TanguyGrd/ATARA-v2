@@ -4,6 +4,16 @@ ATARA vise une infrastructure financière locale, non custodiale et modulaire : 
 
 **Cette livraison est un prototype de simulation. Aucun portefeuille Monero, aucune clé de portefeuille, aucun fonds et aucune diffusion réseau de transaction.** `monero-stagenet` désigne le réseau cible du protocole ; les destinataires actuels sont exclusivement des alias `mock:…`.
 
+## État après le contre-audit CA-01 / CA-02
+
+Les plafonds partagés agent/destinataire/portefeuille sont implémentés. **Le gateway livré bloque
+les paiements et l'approbation avec `ROLLBACK_PROTECTION_UNAVAILABLE`**, faute de témoin non
+restaurable qualifié. Les tests et `npm run demo` utilisent explicitement un témoin logiciel de
+simulation, absent des images gateway et agent. Ils ne démontrent pas une protection matérielle.
+Voir [les limites partagées](docs/CA01_SHARED_LIMITS.md) et [la conception anti-retour-arrière](docs/CA02_ROLLBACK_DESIGN.md).
+Le point d'entrée gateway exige l'UID:GID du profil Docker ; le mode direct hors profil est refusé.
+Les instructions historiques de démonstration ci-dessous ne débloquent aucun portefeuille.
+
 ## Essayer le socle
 
 Prérequis : Linux ou macOS, Node.js **24.22.1** (branche 24), npm. Les tests ont été exécutés sur Linux. Windows n’est pas pris en charge par le transport Unix de cette livraison.
