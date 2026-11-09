@@ -1,0 +1,59 @@
+name: Security regression
+on:
+  pull_request:
+  push:
+    branches: [fix/security-agent-isolation-global-caps]
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run demo
+      - run: npm run test:adversarial
+      - run: npm audit --audit-level=low
+  isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/test-isolation.mjs
+  incompatible-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node: ['22', '24.22.0', '25']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Reject install and entry points before any state is opened
+        shell: bash
+        run: |
+          if npm ci --ignore-scripts >install.log 2>&1; then cat install.log; exit 1; fi
+          grep -q EBADENGINE install.log
+          for command in "npm run check" "npm run admin -- inspect absent.json" "node apps/local-gateway/src/admin.ts" "node apps/local-gateway/src/main.ts"; do
+            if bash -c "$command" >runtime.log 2>&1; then cat runtime.log; exit 1; fi
+            grep -q UNSUPPORTED_NODE_VERSION runtime.log
+          done
