@@ -12,6 +12,8 @@
     "typecheck": "node scripts/runtime-guard.mjs && tsc --noEmit",
     "check": "node scripts/runtime-guard.mjs && npm run typecheck && npm test",
     "demo": "node scripts/demo.ts",
+    "demo:offline": "node scripts/demo-offline-monero.ts",
+    "test:offline-isolation": "node scripts/test-offline-isolation.mjs",
     "example": "node scripts/prepare-example.ts",
     "admin": "node apps/local-gateway/src/admin.ts",
     "start": "node apps/local-gateway/src/main.ts",

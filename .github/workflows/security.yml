@@ -2,7 +2,7 @@ name: Security regression
 on:
   pull_request:
   push:
-    branches: [fix/witness-qualification-and-incremental-accounting]
+    branches: [feat/offline-monero-payment-chain]
 permissions:
   contents: read
 concurrency:
@@ -22,6 +22,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm run demo
+      - run: npm run demo:offline
       - run: npm run test:adversarial
       - run: npm audit --audit-level=low
   isolation:
@@ -35,6 +36,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node scripts/test-isolation.mjs
+      - run: node scripts/test-offline-isolation.mjs
   benchmark:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04

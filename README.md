@@ -1,5 +1,11 @@
 # ATARA V2
 
+> Après l'audit #8 : [première chaîne Monero entièrement fictive](docs/OFFLINE_PAYMENT_CHAIN.md),
+> `npm run demo:offline`, signataire Docker séparé et autorité de fraîcheur expérimentale.
+> [Menaces et blocages avant stagenet](docs/OFFLINE_THREAT_MODEL.md) ;
+> [plan de consolidation soumis, aucune fusion exécutée](docs/PR_CONSOLIDATION_PLAN.md).
+> Production toujours bloquée : ni racine anti-restauration qualifiée ni SQLCipher actif.
+
 > Après PR #6 : [diagnostic/qualification non acquise](docs/ROOT_QUALIFICATION.md) et
 > [compteurs transactionnels](docs/INCREMENTAL_ACCOUNTING.md). Production toujours bloquée,
 > aucun TPM enrôlé ni chiffrement actif. Les rapports antérieurs décrivent leur propre snapshot.
