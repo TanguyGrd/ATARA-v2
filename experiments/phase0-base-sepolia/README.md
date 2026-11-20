@@ -2,7 +2,7 @@
 
 **Status: CODE PREPARED; NOT EXECUTED ON CHAIN. No transactions, no test results, no Privy integration yet.**
 
-This directory is an **isolated, testnet-only** proof of concept. It does not change the existing ATARA V1 wallet, V2 security engine or existing pull requests. It is not a wallet, an API, an app, or a commercial prototype.
+This directory is an **isolated, testnet-only** proof of concept. The spike deliberately uses **10 test USDC** (not the later product example of 100) so faucet funding is practical. The same cumulative-cap mechanism is being exercised. It does not change the existing ATARA V1 wallet, V2 security engine or existing pull requests. It is not a wallet, an API, an app, or a commercial prototype.
 
 ## Safety
 
@@ -34,15 +34,15 @@ Required environment variables are listed in `.env.example`. You need:
 1. Base Sepolia RPC endpoint and a Base Sepolia bundler endpoint.
 2. A disposable human-owner EOA private key and a **different** disposable executor EOA key, for **testnet only**.
 3. Testnet ETH to pay for executor transaction gas and bundler user operations (or a properly configured paymaster).
-4. A **verified Base Sepolia test USDC** contract address. **Do not use a mainnet token address.**
+4. The canonical Circle Base Sepolia test USDC contract: \`0x036CbD53842c5426634e7929541eC2318f3dCF7e\` (https://www.circle.com/blog/a-practical-guide-to-building-with-circle-gateway). The script rejects other token addresses.
 5. A test recipient address. Only ONE recipient is supported in this first spike.
 
-The smart account must be deployed **before** delegation redemption. The script deploys it if needed. It then stops if the smart account holds less than **120 test USDC**, to ensure a failed 20+90 spend is attributable to the delegation limit rather than insufficient token balance. If the account is empty, the script prints its address after deployment: fund it with testnet tokens, then rerun using the same throwaway keys.
+The smart account must be deployed **before** delegation redemption. The script deploys it if needed. It then stops if the smart account holds less than **12 test USDC**, to ensure a failed 2+9 spend is attributable to the delegation limit rather than insufficient token balance. If the account is empty, the script prints its address after deployment: fund it with testnet tokens, then rerun using the same throwaway keys.
 
 ## Planned evidence / acceptance
 
-- Authorized 20 test USDC: **real transaction hash and successful receipt**.
-- Overspend 90 after spending 20 against a total allowance of 100: **revert in `eth_call`**.
+- Authorized 2 test USDC: **real transaction hash and successful receipt**.
+- Overspend 9 after spending 2 against a total allowance of 10: **revert in `eth_call`**.
 - Wrong destination: **revert in `eth_call`**.
 - Disable delegation: **real owner user operation**.
 - After disable: **revert in `eth_call`**.
