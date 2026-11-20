@@ -5,7 +5,7 @@
  * This first experiment uses local THROWAWAY EOA keys; Privy owner
  * signing is a separate, UNVERIFIED follow-up integration.
  *
- * Outcomes: accepted 20 test USDC, rejected cumulative overspend,
+ * Outcomes: accepted 2 test USDC, rejected cumulative overspend,
  * rejected unauthorized recipient, revocation + rejected redemption.
  * Rejected calls use eth_call and DO NOT produce a transaction hash.
  */
@@ -69,6 +69,8 @@ async function main() {
   const rpcUrl = required('BASE_SEPOLIA_RPC_URL')
   const bundlerUrl = required('BUNDLER_RPC_URL')
   const tokenAddress = address('TEST_USDC_ADDRESS')
+  // Canonical Circle USDC testnet contract on Base Sepolia.
+  assert.equal(tokenAddress.toLowerCase(), '0x036cbd53842c5426634e7929541ec2318f3dcf7e', 'Unexpected test USDC contract')
   const recipient = address('TEST_ALLOWED_RECIPIENT')
   const owner = privateKeyToAccount(testKey('TEST_OWNER_PRIVATE_KEY'))
   const executor = privateKeyToAccount(testKey('TEST_EXECUTOR_PRIVATE_KEY'))
@@ -133,11 +135,12 @@ async function main() {
     args: [smartAccount.address],
   })
 
-  // Need > 110 USDC so an attempted 90 after a successful 20 does not
-  // revert due to insufficient funds rather than the 100 USDC limit.
-  const minimum = parseUnits('120', 6)
+  // Need at least 12: after successful 2, 9 remains affordable, but 2+9
+  // exceeds the signed cap of 10. Avoid confusing an ERC20 balance error
+  // with an on-chain delegation limit.
+  const minimum = parseUnits('12', 6)
   if (balance < minimum) {
-    throw new Error(`Fund test smart account ${smartAccount.address} with >=120 TEST USDC; current base units: ${balance}`)
+    throw new Error(`Fund test smart account ${smartAccount.address} with >=12 TEST USDC; current base units: ${balance}`)
   }
 
   const now = Math.floor(Date.now() / 1000)
@@ -149,7 +152,7 @@ async function main() {
     scope: {
       type: ScopeType.Erc20TransferAmount,
       tokenAddress,
-      maxAmount: parseUnits('100', 6),
+      maxAmount: parseUnits('10', 6),
     },
     caveats: [
       { type: CaveatType.AllowedTargets, targets: [tokenAddress] },
@@ -200,14 +203,14 @@ async function main() {
   try {
     accepted = await wallet.sendTransaction({
       to: manager,
-      data: redeemData(recipient, parseUnits('20', 6)),
+      data: redeemData(recipient, parseUnits('2', 6)),
     })
     const acceptedReceipt = await client.waitForTransactionReceipt({ hash: accepted })
     assert.equal(acceptedReceipt.status, 'success', 'Authorized transfer reverted')
-    console.log('PASS authorized 20 test USDC:', accepted)
+    console.log('PASS authorized 2 test USDC:', accepted)
 
-    // 20+90 exceeds 100. Check using a live-chain contract call, not ATARA rules.
-    await mustRevert('cumulative 20+90 > 100', redeemData(recipient, parseUnits('90', 6)))
+    // 2+9 exceeds 10. Check using a live-chain contract call, not ATARA rules.
+    await mustRevert('cumulative 2+9 > 10', redeemData(recipient, parseUnits('9', 6)))
 
     const forbidden = getAddress('0x000000000000000000000000000000000000dEaD')
     await mustRevert('different recipient', redeemData(forbidden, parseUnits('1', 6)))
