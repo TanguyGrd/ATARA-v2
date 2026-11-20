@@ -1,0 +1,32 @@
+name: Phase 0 — MetaMask delegation (compile only)
+
+on:
+  push:
+    branches:
+      - experiment/phase0-metamask-base-sepolia-20261120
+    paths:
+      - "experiments/phase0-base-sepolia/**"
+      - ".github/workflows/phase0-delegation.yml"
+  pull_request:
+    paths:
+      - "experiments/phase0-base-sepolia/**"
+      - ".github/workflows/phase0-delegation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/phase0-base-sepolia
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies (no wallet credentials)
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: TypeScript typecheck (NO CHAIN TRANSACTIONS)
+        run: npm run typecheck
