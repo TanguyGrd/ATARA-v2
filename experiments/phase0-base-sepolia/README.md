@@ -18,6 +18,37 @@ This directory is an **isolated, testnet-only** proof of concept. The spike deli
 
 Node 22+, `npm`, `@metamask/smart-accounts-kit@2.0.0`, `viem`, an EIP-4337 bundler on Base Sepolia, and an optional paymaster.
 
+
+## Local Anvil EVM integration test (new)
+
+Run a fully local, **isolated** chain. This uses **actual deployed MetaMask Delegation Framework contracts**, but a **worthless mock ERC-20**, not Circle USDC. No RPC fork and no private/public-chain traffic. Ephemeral keys are generated in memory; none are saved.
+
+Dependencies: Node 22+, Foundry (\`anvil\` and \`forge\`).
+
+From this directory:
+
+\`\`\`bash
+npm install
+forge build --root contracts
+anvil --host 127.0.0.1 --port 8545 --chain-id 84532 --gas-limit 100000000
+# In another terminal, from the same project directory:
+npm run typecheck
+npm run test:anvil
+\`\`\`
+
+The test is fail-closed if the RPC is not running Anvil on loopback with chain ID 84532.
+
+What **local on-chain EVM tests** verify:
+- Real Hybrid smart-account deployment and a delegation signed by an ephemeral local owner.
+- Authorized transfer of 2 mock USDC from a 10 mock USDC delegation.
+- **EVM-level** refusal of cumulative overspend (2+9), forbidden recipient, untrusted redeemer, and ERC-20 \`approve\` escape route.
+- Unauthorized third-party cannot disable delegation.
+- \`disableDelegation\` called with \`msg.sender\` equal to smart-account address is accepted via **Anvil impersonation**; subsequent redemption is rejected.
+
+**Crucial limitation:** Anvil impersonation is a developer cheat code. It does **not** demonstrate that the human can actually sign and submit a revocation through ERC-4337 or Privy. This remains separate acceptance work, as does the Base Sepolia integration. It would be incorrect to claim owner-authorized revocation has been verified based on this local test.
+
+CI runs the same local experiment without secrets. A TypeScript-only green build does not count as an on-chain test passing.
+
 ## Setup (local; never commit secrets)
 
 ```bash
