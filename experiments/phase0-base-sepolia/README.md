@@ -1,0 +1,71 @@
+# ATARA — Phase 0: MetaMask Delegation Framework on Base Sepolia
+
+**Status: CODE PREPARED; NOT EXECUTED ON CHAIN. No transactions, no test results, no Privy integration yet.**
+
+This directory is an **isolated, testnet-only** proof of concept. It does not change the existing ATARA V1 wallet, V2 security engine or existing pull requests. It is not a wallet, an API, an app, or a commercial prototype.
+
+## Safety
+
+- Only Base Sepolia (chain ID `84532`), with throwaway testnet-only EOA keys.
+- NEVER commit secrets, paste them into ChatGPT, reuse live-wallet keys, or run this against real assets.
+- `RUN_TESTNET_TX=true` is required before any transaction is broadcast.
+- The first test uses temporary **local EOA test signers**, **not Privy**. Privy-assisted human signing is phase 0B and remains unverified.
+- No contract developed by ATARA; this uses the MetaMask Smart Accounts Kit and its deployed contracts.
+- The redeemer/executor has spending power up to the signed on-chain restrictions. This is a meaningful risk even for test funds.
+- Do not promote this prototype to mainnet; it has not been independently reviewed.
+
+## Dependencies
+
+Node 22+, `npm`, `@metamask/smart-accounts-kit@2.0.0`, `viem`, an EIP-4337 bundler on Base Sepolia, and an optional paymaster.
+
+## Setup (local; never commit secrets)
+
+```bash
+cd experiments/phase0-base-sepolia
+npm install
+npm run check
+# Read .env.example. Export the values in your LOCAL shell or secrets manager.
+# Do not upload .env or keys to GitHub.
+npm run phase0
+```
+
+Required environment variables are listed in `.env.example`. You need:
+
+1. Base Sepolia RPC endpoint and a Base Sepolia bundler endpoint.
+2. A disposable human-owner EOA private key and a **different** disposable executor EOA key, for **testnet only**.
+3. Testnet ETH to pay for executor transaction gas and bundler user operations (or a properly configured paymaster).
+4. A **verified Base Sepolia test USDC** contract address. **Do not use a mainnet token address.**
+5. A test recipient address. Only ONE recipient is supported in this first spike.
+
+The smart account must be deployed **before** delegation redemption. The script deploys it if needed. It then stops if the smart account holds less than **120 test USDC**, to ensure a failed 20+90 spend is attributable to the delegation limit rather than insufficient token balance. If the account is empty, the script prints its address after deployment: fund it with testnet tokens, then rerun using the same throwaway keys.
+
+## Planned evidence / acceptance
+
+- Authorized 20 test USDC: **real transaction hash and successful receipt**.
+- Overspend 90 after spending 20 against a total allowance of 100: **revert in `eth_call`**.
+- Wrong destination: **revert in `eth_call`**.
+- Disable delegation: **real owner user operation**.
+- After disable: **revert in `eth_call`**.
+
+A reverted `eth_call` produces **no transaction hash**; never report it as a mined reverted transaction. The test must fail on inconclusive RPC errors.
+
+**No acceptance criterion has been met until the script actually runs.**
+
+## Remaining validation
+
+- Verify SDK TypeScript compilation and installed package APIs in GitHub CI.
+- Replace the throwaway local owner with an explicit user-approved **Privy web signer**, with no developer-controlled key for the human.
+- Independently inspect the actual enforcer behavior and user-operation receipts.
+- Test multiple concurrent delegations and the revocation race.
+- Recheck Base Sepolia test USDC authenticity, faucet and bundler economics.
+- For production: legal classification, third-party audit, threat model and strict key controls.
+
+Documentation:
+- https://docs.metamask.io/smart-accounts-kit/
+- https://docs.metamask.io/smart-accounts-kit/reference/delegation/caveats/
+- https://github.com/MetaMask/smart-accounts-kit/blob/main/skills/smart-accounts-kit/workflows/create-delegation.md
+- https://github.com/MetaMask/smart-accounts-kit/blob/main/skills/smart-accounts-kit/workflows/redeem-delegation-eoa.md
+
+## Not in scope
+
+No mobile, no MCP, no cross-provider payments, no KYC/KYB, no real USDC, no fiat, no application UI, no production server, no user records. Never infer the three ATARA pillars are fully implemented from this narrow test.
