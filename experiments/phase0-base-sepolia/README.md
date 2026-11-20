@@ -1,53 +1,53 @@
 # ATARA — Phase 0: MetaMask Delegation Framework on Base Sepolia
 
-**Status: CODE PREPARED; NOT EXECUTED ON CHAIN. No transactions, no test results, no Privy integration yet.**
+**Status (20 Nov 2026): LOCAL ANVIL EVM SECURITY TESTS PASSING IN GITHUB CI. No public Base Sepolia transaction and no Privy signing integration yet.**
 
-This directory is an **isolated, testnet-only** proof of concept. The spike deliberately uses **10 test USDC** (not the later product example of 100) so faucet funding is practical. The same cumulative-cap mechanism is being exercised. It does not change the existing ATARA V1 wallet, V2 security engine or existing pull requests. It is not a wallet, an API, an app, or a commercial prototype.
+This directory holds a **local Anvil contract test and a separate Base Sepolia testnet-only spike**. The spike deliberately uses **10 test USDC** (not the later product example of 100) so faucet funding is practical. The same cumulative-cap mechanism is being exercised. It does not change the existing ATARA V1 wallet, V2 security engine or existing pull requests. It is not a wallet, an API, an app, or a commercial prototype.
 
 ## Safety
 
-- Only Base Sepolia (chain ID `84532`), with throwaway testnet-only EOA keys.
+- Local Anvil tests run on loopback only. The separate public script allows only Base Sepolia (chain ID `84532`), using throwaway testnet-only EOA keys.
 - NEVER commit secrets, paste them into ChatGPT, reuse live-wallet keys, or run this against real assets.
 - `RUN_TESTNET_TX=true` is required before any transaction is broadcast.
 - The first test uses temporary **local EOA test signers**, **not Privy**. Privy-assisted human signing is phase 0B and remains unverified.
-- No contract developed by ATARA; this uses the MetaMask Smart Accounts Kit and its deployed contracts.
+- ATARA does not write or deploy a new permission/enforcer contract. The local experiment uses a minimal worthless ERC-20 mock solely for test funding; actual permission enforcers come from MetaMask.
 - The redeemer/executor has spending power up to the signed on-chain restrictions. This is a meaningful risk even for test funds.
 - Do not promote this prototype to mainnet; it has not been independently reviewed.
 
 ## Dependencies
 
-Node 22+, `npm`, `@metamask/smart-accounts-kit@2.0.0`, `viem`, an EIP-4337 bundler on Base Sepolia, and an optional paymaster.
+Local test: Node 22+, Foundry (Anvil and Forge), `@metamask/smart-accounts-kit@2.0.0` and `viem`. Public Base Sepolia script additionally requires an EIP-4337 bundler and optionally a paymaster.
 
 
-## Local Anvil EVM integration test (new)
+## Local Anvil EVM integration test (PASSING)
 
 Run a fully local, **isolated** chain. This uses **actual deployed MetaMask Delegation Framework contracts**, but a **worthless mock ERC-20**, not Circle USDC. No RPC fork and no private/public-chain traffic. Ephemeral keys are generated in memory; none are saved.
 
-Dependencies: Node 22+, Foundry (\`anvil\` and \`forge\`).
+Dependencies: Node 22+, Foundry (`anvil` and `forge`).
 
 From this directory:
 
-\`\`\`bash
+```bash
 npm install
 forge build --root contracts
 anvil --host 127.0.0.1 --port 8545 --chain-id 84532 --gas-limit 100000000
 # In another terminal, from the same project directory:
 npm run typecheck
 npm run test:anvil
-\`\`\`
+```
 
 The test is fail-closed if the RPC is not running Anvil on loopback with chain ID 84532.
 
 What **local on-chain EVM tests** verify:
 - Real Hybrid smart-account deployment and a delegation signed by an ephemeral local owner.
 - Authorized transfer of 2 mock USDC from a 10 mock USDC delegation.
-- **EVM-level** refusal of cumulative overspend (2+9), forbidden recipient, untrusted redeemer, and ERC-20 \`approve\` escape route.
+- **EVM-level** refusal of cumulative overspend (2+9), forbidden recipient, untrusted redeemer, and ERC-20 `approve` escape route.
 - Unauthorized third-party cannot disable delegation.
-- \`disableDelegation\` called with \`msg.sender\` equal to smart-account address is accepted via **Anvil impersonation**; subsequent redemption is rejected.
+- `disableDelegation` called with `msg.sender` equal to smart-account address is accepted via **Anvil impersonation**; subsequent redemption is rejected.
 
 **Crucial limitation:** Anvil impersonation is a developer cheat code. It does **not** demonstrate that the human can actually sign and submit a revocation through ERC-4337 or Privy. This remains separate acceptance work, as does the Base Sepolia integration. It would be incorrect to claim owner-authorized revocation has been verified based on this local test.
 
-CI runs the same local experiment without secrets. A TypeScript-only green build does not count as an on-chain test passing.
+CI runs the same local experiment without secrets. GitHub Actions run `44775185949` (20 Nov 2026) completed successfully, including Anvil EVM execution. This evidence applies **only to this local run**, not the Base Sepolia network.
 
 ## Setup (local; never commit secrets)
 
@@ -65,7 +65,7 @@ Required environment variables are listed in `.env.example`. You need:
 1. Base Sepolia RPC endpoint and a Base Sepolia bundler endpoint.
 2. A disposable human-owner EOA private key and a **different** disposable executor EOA key, for **testnet only**.
 3. Testnet ETH to pay for executor transaction gas and bundler user operations (or a properly configured paymaster).
-4. The canonical Circle Base Sepolia test USDC contract: \`0x036CbD53842c5426634e7929541eC2318f3dCF7e\` (https://www.circle.com/blog/a-practical-guide-to-building-with-circle-gateway). The script rejects other token addresses.
+4. The canonical Circle Base Sepolia test USDC contract: `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (https://www.circle.com/blog/a-practical-guide-to-building-with-circle-gateway). The script rejects other token addresses.
 5. A test recipient address. Only ONE recipient is supported in this first spike.
 
 The smart account must be deployed **before** delegation redemption. The script deploys it if needed. It then stops if the smart account holds less than **12 test USDC**, to ensure a failed 2+9 spend is attributable to the delegation limit rather than insufficient token balance. If the account is empty, the script prints its address after deployment: fund it with testnet tokens, then rerun using the same throwaway keys.
@@ -80,11 +80,11 @@ The smart account must be deployed **before** delegation redemption. The script 
 
 A reverted `eth_call` produces **no transaction hash**; never report it as a mined reverted transaction. The test must fail on inconclusive RPC errors.
 
-**No acceptance criterion has been met until the script actually runs.**
+**The Base Sepolia acceptance criteria above remain unmet.** Passing Anvil tests do not establish public testnet support or owner-authorized revocation.
 
 ## Remaining validation
 
-- Verify SDK TypeScript compilation and installed package APIs in GitHub CI.
+- SDK TypeScript compilation and local EVM test: PASS on GitHub CI (20 Nov 2026). Recheck after SDK changes.
 - Replace the throwaway local owner with an explicit user-approved **Privy web signer**, with no developer-controlled key for the human.
 - Independently inspect the actual enforcer behavior and user-operation receipts.
 - Test multiple concurrent delegations and the revocation race.
