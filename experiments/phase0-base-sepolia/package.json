@@ -1,0 +1,24 @@
+{
+  "name": "atara-phase0-base-sepolia",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Testnet-only isolated MetaMask Delegation Framework experiment",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck",
+    "phase0": "tsx src/phase0.ts"
+  },
+  "dependencies": {
+    "@metamask/smart-accounts-kit": "2.0.0",
+    "viem": "^2.56.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
