@@ -182,30 +182,46 @@ async function main() {
     }
   }
 
-  const accepted = await wallet.sendTransaction({
-    to: manager,
-    data: redeemData(recipient, parseUnits('20', 6)),
-  })
-  const acceptedReceipt = await client.waitForTransactionReceipt({ hash: accepted })
-  assert.equal(acceptedReceipt.status, 'success', 'Authorized transfer reverted')
-  console.log('PASS authorized 20 test USDC:', accepted)
+  // Always attempt owner-signed revocation, even if an assertion fails.
+  // If revocation itself fails, STOP: never treat the spike as safe.
+  let accepted: Hex | undefined
+  let revokeOperation: Hex | undefined
+  let failure: unknown
+  try {
+    accepted = await wallet.sendTransaction({
+      to: manager,
+      data: redeemData(recipient, parseUnits('20', 6)),
+    })
+    const acceptedReceipt = await client.waitForTransactionReceipt({ hash: accepted })
+    assert.equal(acceptedReceipt.status, 'success', 'Authorized transfer reverted')
+    console.log('PASS authorized 20 test USDC:', accepted)
 
-  // 20+90 exceeds 100. Check using a live-chain contract call, not ATARA rules.
-  await mustRevert('cumulative 20+90 > 100', redeemData(recipient, parseUnits('90', 6)))
+    // 20+90 exceeds 100. Check using a live-chain contract call, not ATARA rules.
+    await mustRevert('cumulative 20+90 > 100', redeemData(recipient, parseUnits('90', 6)))
 
-  const forbidden = getAddress('0x000000000000000000000000000000000000dEaD')
-  await mustRevert('different recipient', redeemData(forbidden, parseUnits('1', 6)))
-
-  // Revocation MUST originate from the user's smart account.
-  const disableData = DelegationManager.encode.disableDelegation({ delegation: signedDelegation })
-  const revokeOperation = await bundler.sendUserOperation({
-    account: smartAccount,
-    calls: [{ to: manager, data: disableData }],
-  })
-  const revoked = await bundler.waitForUserOperationReceipt({ hash: revokeOperation })
-  assert.equal(revoked.success, true, 'Revocation user operation failed')
-  console.log('PASS revocation user operation:', revokeOperation)
-  await mustRevert('payment after revocation', redeemData(recipient, parseUnits('1', 6)))
+    const forbidden = getAddress('0x000000000000000000000000000000000000dEaD')
+    await mustRevert('different recipient', redeemData(forbidden, parseUnits('1', 6)))
+  } catch (error) {
+    failure = error
+  } finally {
+    try {
+      // Revocation MUST originate from the user's smart account.
+      const disableData = DelegationManager.encode.disableDelegation({ delegation: signedDelegation })
+      revokeOperation = await bundler.sendUserOperation({
+        account: smartAccount,
+        calls: [{ to: manager, data: disableData }],
+      })
+      const revoked = await bundler.waitForUserOperationReceipt({ hash: revokeOperation })
+      assert.equal(revoked.success, true, 'Revocation user operation failed')
+      console.log('PASS revocation user operation:', revokeOperation)
+      await mustRevert('payment after revocation', redeemData(recipient, parseUnits('1', 6)))
+    } catch (revocationError) {
+      console.error('CRITICAL: REVOCATION FAILED OR UNVERIFIED. Act manually via owner wallet.', revocationError)
+      if (!failure) failure = revocationError
+    }
+  }
+  if (failure) throw failure
+  assert.ok(accepted && revokeOperation, 'Missing required transaction/user-operation evidence')
 
   console.log(JSON.stringify({
     testnet: 'Base Sepolia',
