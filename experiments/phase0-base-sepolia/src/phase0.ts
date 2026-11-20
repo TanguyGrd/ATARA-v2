@@ -23,6 +23,7 @@ import { DelegationManager } from '@metamask/smart-accounts-kit/contracts'
 import {
   createPublicClient,
   createWalletClient,
+  defineChain,
   encodeAbiParameters,
   encodeFunctionData,
   erc20Abi,
@@ -34,7 +35,6 @@ import {
 } from 'viem'
 import { createBundlerClient, createPaymasterClient } from 'viem/account-abstraction'
 import { privateKeyToAccount } from 'viem/accounts'
-import { baseSepolia } from 'viem/chains'
 
 function required(name: string): string {
   const value = process.env[name]
@@ -75,19 +75,29 @@ async function main() {
   assert.notEqual(owner.address.toLowerCase(), executor.address.toLowerCase(), 'Keys must be distinct')
   assert.notEqual(recipient.toLowerCase(), executor.address.toLowerCase(), 'Recipient must differ from executor')
 
-  const client = createPublicClient({ chain: baseSepolia, transport: http(rpcUrl) })
+  // MetaMask Kit v2 accepts a generic Viem Client. viem/chains' Base Sepolia
+  // has OP Stack transaction formatting types incompatible with the kit's
+  // generic Client type in this dependency combination.
+  const chain = defineChain({
+    id: 84532,
+    name: 'Base Sepolia',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: { default: { http: [rpcUrl] } },
+    testnet: true,
+  })
+  const client = createPublicClient({ chain, transport: http(rpcUrl) })
   const chainId = await client.getChainId()
   assert.equal(chainId, 84532, 'ABORT: RPC is not Base Sepolia')
 
   const wallet = createWalletClient({
-    chain: baseSepolia,
+    chain,
     account: executor,
     transport: http(rpcUrl),
   })
 
   const paymasterUrl = process.env.PAYMASTER_RPC_URL
   const bundler = createBundlerClient({
-    chain: baseSepolia,
+    chain,
     client,
     transport: http(bundlerUrl),
     ...(paymasterUrl ? { paymaster: createPaymasterClient({ transport: http(paymasterUrl) }) } : {}),
