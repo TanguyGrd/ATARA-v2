@@ -7,7 +7,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck",
-    "phase0": "tsx src/phase0.ts"
+    "phase0": "tsx src/phase0.ts",
+    "test:anvil": "tsx src/local-test.ts"
   },
   "dependencies": {
     "@metamask/smart-accounts-kit": "2.0.0",
