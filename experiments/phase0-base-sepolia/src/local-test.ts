@@ -6,8 +6,8 @@
  * into the local chain. All keys are generated in memory for this run.
  *
  * This test checks actual EVM contract restrictions, not only TypeScript policy.
- * It does NOT prove Privy integration, owner-signed revocation or mainnet security.
- * Anvil impersonation simulates msg.sender == smart account for revocation ONLY.
+ * It does NOT prove Privy integration or mainnet security.
+ * The owner-signed revocation is exercised using a local ERC-4337 EntryPoint.
  */
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
@@ -42,6 +42,7 @@ import {
   type Abi,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { toPackedUserOperation } from 'viem/account-abstraction'
 
 const url = process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'
 const parsed = new URL(url)
@@ -224,25 +225,48 @@ async function main() {
   const disableData = DelegationManager.encode.disableDelegation({ delegation: signedDelegation })
   await mustRevert('unauthorized caller cannot revoke', manager, disableData, attacker.address)
 
-  // Anvil-specific impersonation: proves only the manager's msg.sender checks.
-  // DOES NOT prove user signature, ERC-4337, Privy, or production revocation UX.
-  await localRpc('anvil_setBalance', [smartAccount.address, toHex(parseEther('1'))])
-  await localRpc('anvil_impersonateAccount', [smartAccount.address])
-  try {
-    const revokeHash = await localRpc('eth_sendTransaction', [{
-      from: smartAccount.address,
-      to: manager,
-      data: disableData,
-      gas: toHex(5_000_000n),
-    }]) as Hex
-    await receiptOk(revokeHash, 'Impersonated smart account revoke')
-    console.log('PASS: manager accepts smart-account caller (ANVIL IMPERSONATION, NOT OWNER SIGNATURE)')
-  } finally {
-    await localRpc('anvil_stopImpersonatingAccount', [smartAccount.address])
+  // Real local ERC-4337 owner signing: *no* Anvil impersonation.
+  // The EntryPoint processes a user operation signed by the user's test EOA.
+  const entryPoint = smartAccount.entryPoint
+  assert.ok(await publicClient.getBytecode({ address: entryPoint.address }),
+    'Local EntryPoint missing: cannot demonstrate ERC-4337 user operation')
+  const signedUserOperation = {
+    sender: smartAccount.address,
+    nonce: await smartAccount.getNonce(),
+    callData: await smartAccount.encodeCalls([{ to: manager, data: disableData, value: 0n }]),
+    callGasLimit: 2_000_000n,
+    verificationGasLimit: 2_000_000n,
+    preVerificationGas: 200_000n,
+    maxFeePerGas: 1_000_000_000n,
+    maxPriorityFeePerGas: 1_000_000_000n,
   }
-  await mustRevert('redeem after local disableDelegation', manager, redeem(recipient, parseUnits('1', 6)), executor.address)
-  console.log('LOCAL CONTRACT TESTS PASSED: limits, recipient, caller, approve, disable.')
-  console.log('UNVERIFIED: real owner revocation signature, Base Sepolia, Privy, bundler.')
+  // Fund EntryPoint deposit so handleOps can charge the account.
+  const depositHash = await deployerWallet.writeContract({
+    address: entryPoint.address,
+    abi: entryPoint.abi,
+    functionName: 'depositTo',
+    args: [smartAccount.address],
+    value: parseEther('1'),
+  })
+  await receiptOk(depositHash, 'EntryPoint test deposit')
+
+  const ownerSignature = await smartAccount.signUserOperation(signedUserOperation)
+  const packedUserOperation = toPackedUserOperation({
+    ...signedUserOperation,
+    signature: ownerSignature,
+  })
+  const revokeHash = await deployerWallet.writeContract({
+    address: entryPoint.address,
+    abi: entryPoint.abi,
+    functionName: 'handleOps',
+    args: [[packedUserOperation], deployer.address],
+    gas: 10_000_000n,
+  })
+  const revokeReceipt = await receiptOk(revokeHash, 'Owner-signed 4337 revocation')
+  console.log('PASS: owner-signed 4337 revocation transaction:', revokeReceipt.transactionHash)
+  await mustRevert('redeem after owner-signed local disableDelegation', manager, redeem(recipient, parseUnits('1', 6)), executor.address)
+  console.log('LOCAL CONTRACT TESTS PASSED: limits, recipient, caller, approve, owner-signed revoke.')
+  console.log('UNVERIFIED: Base Sepolia public network, Privy, public bundler.')
 }
 
 main().catch((error) => {
