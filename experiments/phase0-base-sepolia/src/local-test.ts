@@ -239,6 +239,7 @@ async function main() {
     preVerificationGas: 200_000n,
     maxFeePerGas: 1_000_000_000n,
     maxPriorityFeePerGas: 1_000_000_000n,
+    signature: '0x' as Hex, // Placeholder; signature excluded from UserOp hash.
   }
   // Fund EntryPoint deposit so handleOps can charge the account.
   const depositHash = await deployerWallet.writeContract({
