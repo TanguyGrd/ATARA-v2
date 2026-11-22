@@ -35,6 +35,7 @@ import {
   getAddress,
   http,
   parseEther,
+  parseEventLogs,
   parseUnits,
   toHex,
   type Address,
@@ -264,7 +265,19 @@ async function main() {
     gas: 10_000_000n,
   })
   const revokeReceipt = await receiptOk(revokeHash, 'Owner-signed 4337 revocation')
-  console.log('PASS: owner-signed 4337 revocation transaction:', revokeReceipt.transactionHash)
+  // EntryPoint.handleOps can mine successfully even when an inner user op fails.
+  // An ordinary receipt.status check is NOT sufficient.
+  const opEvents = parseEventLogs({
+    abi: entryPoint.abi,
+    logs: revokeReceipt.logs,
+    eventName: 'UserOperationEvent',
+    strict: true,
+  })
+  assert.equal(opEvents.length, 1, 'Expected exactly one ERC-4337 UserOperationEvent')
+  assert.equal(opEvents[0].args.sender.toLowerCase(), smartAccount.address.toLowerCase(),
+    'UserOperationEvent sender is not the human-owned smart account')
+  assert.equal(opEvents[0].args.success, true, 'ERC-4337 inner operation failed although receipt succeeded')
+  console.log('PASS: owner-signed 4337 revocation, confirmed UserOperationEvent.success=true:', revokeReceipt.transactionHash)
   await mustRevert('redeem after owner-signed local disableDelegation', manager, redeem(recipient, parseUnits('1', 6)), executor.address)
   console.log('LOCAL CONTRACT TESTS PASSED: limits, recipient, caller, approve, owner-signed revoke.')
   console.log('UNVERIFIED: Base Sepolia public network, Privy, public bundler.')
