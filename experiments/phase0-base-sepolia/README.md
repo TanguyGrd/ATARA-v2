@@ -1,6 +1,6 @@
 # ATARA — Phase 0: MetaMask Delegation Framework on Base Sepolia
 
-**Status (20 Nov 2026): LOCAL ANVIL EVM SECURITY TESTS PASSING IN GITHUB CI. No public Base Sepolia transaction and no Privy signing integration yet.**
+**Status (22 Nov 2026): LOCAL ANVIL EVM SECURITY TESTS + OWNER-SIGNED ERC-4337 REVOCATION PASSING. Public Base Sepolia read-only preflight PASSING. No public Base Sepolia signed transaction or Privy integration yet.**
 
 This directory holds a **local Anvil contract test and a separate Base Sepolia testnet-only spike**. The spike deliberately uses **10 test USDC** (not the later product example of 100) so faucet funding is practical. The same cumulative-cap mechanism is being exercised. It does not change the existing ATARA V1 wallet, V2 security engine or existing pull requests. It is not a wallet, an API, an app, or a commercial prototype.
 
@@ -43,20 +43,24 @@ What **local on-chain EVM tests** verify:
 - Authorized transfer of 2 mock USDC from a 10 mock USDC delegation.
 - **EVM-level** refusal of cumulative overspend (2+9), forbidden recipient, untrusted redeemer, and ERC-20 `approve` escape route.
 - Unauthorized third-party cannot disable delegation.
-- `disableDelegation` called with `msg.sender` equal to smart-account address is accepted via **Anvil impersonation**; subsequent redemption is rejected.
+- `disableDelegation` executes through an **owner-signed ERC-4337 UserOperation**, submitted to a locally deployed EntryPoint without impersonation; `UserOperationEvent.success=true` is asserted, and subsequent redemption is rejected.
 
-**Crucial limitation:** Anvil impersonation is a developer cheat code. It does **not** demonstrate that the human can actually sign and submit a revocation through ERC-4337 or Privy. This remains separate acceptance work, as does the Base Sepolia integration. It would be incorrect to claim owner-authorized revocation has been verified based on this local test.
+**Crucial limitation:** This proves an owner-signed **local** ERC-4337 revocation, not a live Base Sepolia transaction or Privy web UX. Production signing, sponsorship, nonce handling, and user-operated revocation remain to be proven on public testnet.
 
-CI runs the same local experiment without secrets. GitHub Actions run `44775185949` (20 Nov 2026) completed successfully, including Anvil EVM execution. This evidence applies **only to this local run**, not the Base Sepolia network.
+CI runs the same local experiment without secrets. GitHub Actions runs `45006848296` and `45006983238` (22 Nov 2026) completed successfully, including signed ERC-4337 execution, event checks and read-only Base Sepolia preflight. This evidence applies **only to this local run**, not the Base Sepolia network.
 
 ## Setup (local; never commit secrets)
+
+See [TESTNET_RUNBOOK.md](./TESTNET_RUNBOOK.md) for the French step-by-step process and which human actions are required.
 
 ```bash
 cd experiments/phase0-base-sepolia
 npm install
 npm run check
-# Read .env.example. Export the values in your LOCAL shell or secrets manager.
-# Do not upload .env or keys to GitHub.
+npm run preflight:base-sepolia   # read-only, no keys or transactions
+npm run prepare:wallets         # only on your own PC; writes local ignored .env
+# Review .env and configure the Base Sepolia RPC / bundler; keep keys private.
+# RUN_TESTNET_TX=false by default. Only after test funding + explicit review:
 npm run phase0
 ```
 
@@ -80,11 +84,11 @@ The smart account must be deployed **before** delegation redemption. The script 
 
 A reverted `eth_call` produces **no transaction hash**; never report it as a mined reverted transaction. The test must fail on inconclusive RPC errors.
 
-**The Base Sepolia acceptance criteria above remain unmet.** Passing Anvil tests do not establish public testnet support or owner-authorized revocation.
+**The Base Sepolia signed-transaction acceptance criteria above remain unmet.** Passing local owner-signed ERC-4337 tests and public **read-only** preflight does not establish the public payment/revocation flow.
 
 ## Remaining validation
 
-- SDK TypeScript compilation and local EVM test: PASS on GitHub CI (20 Nov 2026). Recheck after SDK changes.
+- SDK TypeScript compilation, signed local ERC-4337 tests, public Base Sepolia read-only RPC and USDC contract preflight: PASS on GitHub CI (22 Nov 2026). Recheck after SDK changes.
 - Replace the throwaway local owner with an explicit user-approved **Privy web signer**, with no developer-controlled key for the human.
 - Independently inspect the actual enforcer behavior and user-operation receipts.
 - Test multiple concurrent delegations and the revocation race.
