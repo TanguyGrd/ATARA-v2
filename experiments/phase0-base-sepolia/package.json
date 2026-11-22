@@ -7,9 +7,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck",
-    "phase0": "tsx src/phase0.ts",
+    "phase0": "node --env-file=.env --import tsx src/phase0.ts",
     "test:anvil": "tsx src/local-test.ts",
-    "preflight:base-sepolia": "tsx src/network-preflight.ts"
+    "preflight:base-sepolia": "tsx src/network-preflight.ts",
+    "prepare:wallets": "tsx src/prepare-wallets.ts"
   },
   "dependencies": {
     "@metamask/smart-accounts-kit": "2.0.0",
