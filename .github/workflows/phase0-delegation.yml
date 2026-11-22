@@ -51,3 +51,5 @@ jobs:
           exit 1
       - name: Actual EVM local delegation tests (no keys in CI)
         run: npm run test:anvil
+      - name: Read-only public Base Sepolia preflight (no keys, no writes)
+        run: npm run preflight:base-sepolia
