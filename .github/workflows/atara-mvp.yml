@@ -45,3 +45,15 @@ jobs:
         run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core
       - name: Browser E2E — owner, agent, payment simulation, revocation
         run: node scripts/browser-smoke.mjs
+      - name: Package ATARA Lab MVP (no secrets, no node_modules)
+        shell: bash
+        run: |
+          zip -qr "$RUNNER_TEMP/atara-lab-mvp.zip" . -x "node_modules/*" ".data/*" "*.log"
+          unzip -l "$RUNNER_TEMP/atara-lab-mvp.zip" | grep -q "server.mjs"
+      - name: Attach tested MVP package to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: atara-lab-mvp
+          path: /tmp/atara-lab-mvp.zip
+          if-no-files-found: error
+          retention-days: 14
