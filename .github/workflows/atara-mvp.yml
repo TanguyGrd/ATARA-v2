@@ -48,12 +48,12 @@ jobs:
       - name: Package ATARA Lab MVP (no secrets, no node_modules)
         shell: bash
         run: |
-          zip -qr "$RUNNER_TEMP/atara-lab-mvp.zip" . -x "node_modules/*" ".data/*" "*.log"
-          unzip -l "$RUNNER_TEMP/atara-lab-mvp.zip" | grep -q "server.mjs"
+          zip -qr "$GITHUB_WORKSPACE/atara-lab-mvp.zip" . -x "node_modules/*" ".data/*" "*.log"
+          unzip -l "$GITHUB_WORKSPACE/atara-lab-mvp.zip" | grep -q "server.mjs"
       - name: Attach tested MVP package to GitHub Actions
         uses: actions/upload-artifact@v4
         with:
           name: atara-lab-mvp
-          path: /tmp/atara-lab-mvp.zip
+          path: atara-lab-mvp.zip
           if-no-files-found: error
           retention-days: 14
