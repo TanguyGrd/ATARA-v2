@@ -52,6 +52,20 @@ Routes :
 
 L'API retourne 200 pour une demande acceptée, 202 si validation humaine, 403 si refus. Toute demande acceptée signifie **un événement enregistré localement, et non un paiement exécuté**. L'identifiant de transaction est toujours `null`.
 
+**Après révocation ou expiration, le jeton est entièrement invalidé :** les deux routes d'agent retournent 401. Les demandes effectuées avant la révocation restent consultables par le propriétaire.
+
+### Exemple d'agent externe en Node.js
+
+Dans PowerShell, depuis ce dossier après avoir copié le jeton privé affiché par ATARA :
+
+```powershell
+$env:ATARA_AGENT_TOKEN="votre-jeton-agent"
+node examples/agent-client.mjs
+Remove-Item Env:ATARA_AGENT_TOKEN
+```
+
+Ce script effectue une requête vers `/v1/permissions`, puis un paiement fictif via `/v1/payments`. Il n'embarque aucune intelligence artificielle ni clé privée : il montre exactement le contrat d'intégration d'un agent externe.
+
 ## Mécanismes réellement testés
 
 - Contrôle du destinataire, plafond cumulé, plafond par paiement et expiration **côté serveur uniquement**.
