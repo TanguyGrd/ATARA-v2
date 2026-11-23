@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="description" content="ATARA Lab — contrôle des autorisations financières des agents IA, mode démonstration."/>
+  <title>ATARA Lab · Contrôle des agents IA</title>
+  <link rel="stylesheet" href="/styles.css"/>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <section id="login" class="login-wrap">
+    <div class="login-box">
+      <div class="brand big"><div class="brand-mark">A</div><div>ATARA<span>LAB</span></div></div>
+      <p class="eyebrow">HUMAN CONTROL LAYER</p>
+      <h1>Gardez le contrôle.<br><em>Laissez vos agents agir.</em></h1>
+      <p class="muted">Ce laboratoire teste les budgets et autorisations des agents IA. Aucun fonds réel, aucun transfert blockchain dans cette interface.</p>
+      <form id="login-form" class="login-form">
+        <label for="owner-code">Code propriétaire local</label>
+        <input id="owner-code" type="password" placeholder="Code affiché au lancement du serveur" minlength="16" autocomplete="off" required/>
+        <button class="button primary" type="submit">Ouvrir ATARA Lab <span>↗</span></button>
+      </form>
+      <p class="small subtle">Obtenez le code dans le terminal où le serveur ATARA est lancé. Ne le partagez jamais.</p>
+      <p id="login-error" class="error" role="alert"></p>
+    </div>
+    <div class="login-aside">
+      <p class="aside-index">ATARA / SECURITY PROTOCOL / 001</p>
+      <div class="orbit"><div class="orbit-core"><span>✳</span></div><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="orbit-dot"></div></div>
+      <h2>Une seule autorisation.<br>Des limites claires.</h2>
+      <p>Budget, destinataire, expiration, validation humaine et révocation réunis au même endroit.</p>
+      <div class="aside-bottom"><span>◉ SANDBOX</span><span>ZERO REAL ASSETS</span></div>
+    </div>
+  </section>
+
+  <div id="shell" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">A</div><div>ATARA<span>LAB</span></div></div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="navigation" aria-label="Navigation principale">
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">▦</span> Vue globale</button>
+        <button class="nav-item" data-view="agents"><span class="nav-icon">⬡</span> Mes agents</button>
+        <button class="nav-item" data-view="activity"><span class="nav-icon">◷</span> Activité</button>
+        <button class="nav-item" data-view="developer"><span class="nav-icon">⌘</span> Développeurs</button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="side-panel">
+        <div class="pill-dot">● Environnement de test</div>
+        <p>Les contrôles de cette interface sont appliqués par le serveur de démonstration, <strong>pas par la blockchain</strong>.</p>
+      </div>
+      <button id="logout" class="logout">⇥ Déconnexion</button>
+      <div class="side-bottom">ATARA LAB · v0.1</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb">ATARA / <span id="breadcrumb-title">Vue globale</span></div>
+        <div class="top-actions"><span class="mode-label"><i></i> SIMULATION UNIQUEMENT</span><div class="avatar">A</div></div>
+      </header>
+      <div class="content">
+        <div id="notice" class="notice hidden" role="alert"></div>
+
+        <section id="view-overview" class="view">
+          <div class="page-heading">
+            <div><p class="eyebrow">HUMAN CONTROL CENTER</p><h1>Votre espace de contrôle<span class="period">.</span></h1><p class="muted">Supervisez les budgets et les permissions de vos agents IA.</p></div>
+            <button class="button primary" data-action="open-create"><span class="plus">+</span> Nouvel agent</button>
+          </div>
+          <div class="warning-band"><strong>MODE DÉMONSTRATION</strong><span>Les opérations sont enregistrées localement. Aucun USDC n'est envoyé. Les protections on-chain sont testées séparément.</span></div>
+          <div class="stats-grid">
+            <div class="stat-card"><span>Agents actifs</span><div class="stat-value" id="stat-active">0</div><small>Autorisations en cours</small></div>
+            <div class="stat-card"><span>Budget utilisé</span><div class="stat-value"><span id="stat-spent">0</span> <small>USDC*</small></div><small>Crédits simulés, sans valeur</small></div>
+            <div class="stat-card"><span>Approbations</span><div class="stat-value" id="stat-pending">0</div><small>À examiner</small></div>
+            <div class="stat-card accent"><span>Statut du moteur</span><div class="stat-value engine"><i></i> Actif</div><small>Contrôles côté serveur</small></div>
+          </div>
+          <div class="section-title"><div><h2>Vos agents</h2><p class="muted">Autorisations accordées à des programmes externes.</p></div><button class="text-link" data-view="agents">Tout voir ↗</button></div>
+          <div id="overview-agents" class="agent-grid"></div>
+          <div class="section-title"><div><h2>Dernières opérations</h2><p class="muted">Chaque décision est traçable.</p></div><button class="text-link" data-view="activity">Journal complet ↗</button></div>
+          <div class="table-panel"><table><thead><tr><th>Agent</th><th>Montant</th><th>Décision</th><th>Horodatage</th></tr></thead><tbody id="overview-activity"></tbody></table></div>
+        </section>
+
+        <section id="view-agents" class="view hidden">
+          <div class="page-heading"><div><p class="eyebrow">AGENT PERMISSIONS</p><h1>Agents & autorisations<span class="period">.</span></h1><p class="muted">Chaque jeton donne un accès limité à une politique.</p></div><button class="button primary" data-action="open-create">+ Nouvel agent</button></div>
+          <div id="all-agents" class="agent-grid full"></div>
+        </section>
+
+        <section id="view-activity" class="view hidden">
+          <div class="page-heading"><div><p class="eyebrow">DECISION JOURNAL</p><h1>Journal d'activité<span class="period">.</span></h1><p class="muted">Paiements simulés, demandes d'approbation et refus.</p></div><button id="refresh" class="button secondary">↻ Actualiser</button></div>
+          <div class="warning-band"><strong>AUCUN TRANSFERT</strong><span>Les montants ne sont pas des transactions blockchain. Il n'existe pas de hash on-chain pour ces événements.</span></div>
+          <div class="table-panel"><table><thead><tr><th>Agent</th><th>Destinataire</th><th>Montant</th><th>Statut</th><th>Action</th><th>Date</th></tr></thead><tbody id="activity-full"></tbody></table></div>
+        </section>
+
+        <section id="view-developer" class="view hidden">
+          <div class="page-heading"><div><p class="eyebrow">CONNECT YOUR AI</p><h1>API pour agents IA<span class="period">.</span></h1><p class="muted">Compatible avec tout agent capable d'effectuer une requête HTTP.</p></div></div>
+          <div class="docs-layout">
+            <div class="docs-card"><h2>Connexion</h2><p>Créez un agent et copiez son jeton. Le jeton apparaît une seule fois. L'agent ne reçoit aucune clé privée de wallet.</p><div class="code-head">HTTP · POST /v1/payments</div>
+              <pre>curl -X POST http://127.0.0.1:4173/v1/payments \
+  -H "Authorization: Bearer VOTRE_JETON" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "recipient": "0x1111111111111111111111111111111111111111",
+    "amount": "2",
+    "idempotencyKey": "achat-test-0001"
+  }'</pre>
+              <p class="small muted">Réponses : 200 acceptée · 202 approbation humaine · 403 refusée. Les refus et demandes sont conservés dans le journal. Les répétitions de la même clé ne créent pas de double paiement.</p>
+            </div>
+            <div class="docs-card"><h2>Essayez votre agent</h2>
+              <p>Utilisez le jeton obtenu à la création d'un agent pour envoyer une demande de paiement fictive.</p>
+              <form id="payment-form" class="form-grid">
+                <label>Jeton d'agent<input id="payment-token" type="password" required placeholder="Jeton secret reçu à la création" autocomplete="off"/></label>
+                <label>Adresse du destinataire<input id="payment-recipient" required value="0x1111111111111111111111111111111111111111"/></label>
+                <label>Montant en USDC fictifs<input id="payment-amount" required type="text" inputmode="decimal" value="2"/></label>
+                <label>Clé anti-doublon<input id="payment-idempotency" required/></label>
+                <button type="submit" class="button primary">Envoyer la demande ↗</button>
+              </form><div id="payment-result" class="result-box hidden"></div>
+            </div>
+          </div>
+          <div class="docs-note"><h3>Ce qui est protégé — et ce qui ne l'est pas</h3><p><strong>Oui :</strong> validation de jeton, plafonds cumulés, destinataire, expiration, décision humaine et révocation côté serveur local. <strong>Non :</strong> argent réel, clé propriétaire sur l'app, refus par un smart contract, confidentialité on-chain, multi-utilisateur authentifié ou résilience d'un serveur compromis.</p></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="create-modal" class="modal-layer hidden" role="dialog" aria-modal="true" aria-labelledby="create-title">
+    <div class="modal-card">
+      <div class="modal-top"><div><p class="eyebrow">NEW AUTHORIZATION</p><h2 id="create-title">Créer un agent</h2></div><button class="close" data-action="close-modal" aria-label="Fermer">×</button></div>
+      <form id="create-form" class="form-grid two-col">
+        <label class="wide">Nom de l'agent<input name="name" required minlength="2" maxlength="50" placeholder="Ex. Agent de recherche IA"/></label>
+        <label>Budget total · USDC fictifs<input name="budget" type="text" inputmode="decimal" required value="10"/></label>
+        <label>Plafond par opération<input name="perPayment" type="text" inputmode="decimal" required value="3"/></label>
+        <label>Validation humaine au-dessus de<input name="approvalAbove" type="text" inputmode="decimal" value="2" placeholder="Laisser vide pour désactiver"/></label>
+        <label>Expiration<input id="expires" name="expiresAt" type="datetime-local" required/></label>
+        <label class="wide">Destinataire unique · adresse EVM<input name="recipient" required value="0x1111111111111111111111111111111111111111"/></label>
+        <div class="wide modal-hint"><strong>Contrôle serveur uniquement.</strong> La création n'accorde aucun pouvoir de signature blockchain. Pour des restrictions imposées par contrat, voir le laboratoire MetaMask séparé.</div>
+        <div class="modal-footer wide"><button type="button" class="button secondary" data-action="close-modal">Annuler</button><button type="submit" class="button primary">Créer l'autorisation</button></div>
+      </form>
+    </div>
+  </div>
+  <div id="secret-modal" class="modal-layer hidden" role="dialog" aria-modal="true" aria-labelledby="secret-title">
+    <div class="modal-card"><div class="modal-top"><div><p class="eyebrow">AGENT ACCESS</p><h2 id="secret-title">Jeton de l'agent créé</h2></div><button class="close" data-action="close-secret" aria-label="Fermer">×</button></div>
+      <p class="muted">Ce jeton apparaît une seule fois. Copiez-le dans votre agent IA. Ne le publiez pas.</p>
+      <div id="agent-secret" class="secret-value"></div>
+      <div class="modal-footer"><button id="copy-token" class="button secondary">Copier le jeton</button><button data-action="close-secret" class="button primary">Compris</button></div>
+    </div>
+  </div>
+</body>
+</html>
