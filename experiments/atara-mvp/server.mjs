@@ -164,6 +164,9 @@ export async function createMvpApp({
     const tokenHash = hash(token);
     const agent = state.agents.find(a => a.tokenHash === tokenHash);
     if (!agent) throw problem(401, "agent_auth", "Jeton d'agent invalide.");
+    if (agent.revokedAt || Date.parse(agent.expiresAt) <= Date.now()) {
+      throw problem(401, "agent_revoked_or_expired", "Jeton d'agent révoqué ou expiré.");
+    }
     return agent;
   }
   function statusFor(request) {
