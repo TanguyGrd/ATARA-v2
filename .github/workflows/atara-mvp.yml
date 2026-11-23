@@ -40,7 +40,8 @@ jobs:
             sleep 1
           done
           node -e 'const x=require("/tmp/atara-health.json"); if(x.status!=="ok"||x.blockchain!==false)process.exit(1)'
-          curl -fsS http://127.0.0.1:4173/ | grep -q "ATARA"
+          curl -fsS http://127.0.0.1:4173/ -o /tmp/atara-page.html
+          grep -q "ATARA" /tmp/atara-page.html
       - name: Install headless browser driver (CI-only)
         run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core
       - name: Browser E2E — owner, agent, payment simulation, revocation
