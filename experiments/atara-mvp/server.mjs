@@ -174,7 +174,7 @@ export async function createMvpApp({
     if (!origin) return true; // API agents and curl have no browser Origin.
     try {
       const a = new URL(origin);
-      return a.host === req.headers.host && a.protocol === "http:";
+      return a.host === req.headers.host && (a.protocol === "http:" || a.protocol === "https:");
     } catch { return false; }
   }
   const server = createServer(async (req, res) => {
