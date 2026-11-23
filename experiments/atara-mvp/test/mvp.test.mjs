@@ -111,7 +111,10 @@ test("Owner + external agent end-to-end: limits, approvals, revoke, persistence"
   const revoke = await request(base, "/api/agents/" + agentId + "/revoke", { method: "POST", token: owner });
   assert.equal(revoke.status, 200);
   assert.equal(revoke.body.onChainRevocation, false);
-  assert.equal((await payment(base, agentToken, "purchase-0007", "1")).body.request.reason, "agent_revoked");
+  assert.equal((await payment(base, agentToken, "purchase-0007", "1")).status, 401,
+    "Revoked agent token must not authorize any further requests");
+  assert.equal((await request(base, "/v1/permissions", { token: agentToken })).status, 401,
+    "Revoked token must not disclose permissions");
   const overview = await request(base, "/api/dashboard", { token: owner });
   assert.equal(overview.body.agents[0].spent, "5");
   assert.equal(overview.body.agents[0].status, "revoked");
@@ -126,7 +129,7 @@ test("Owner + external agent end-to-end: limits, approvals, revoke, persistence"
   const persisted = await request(srv.base, "/api/dashboard", { token: ownerAgain });
   assert.equal(persisted.body.agents[0].spent, "5");
   assert.equal(persisted.body.agents[0].status, "revoked");
-  assert.equal(persisted.body.requests.length, 7);
+  assert.equal(persisted.body.requests.length, 6);
 });
 test("Parallel agent requests never exceed cumulative authorized amount", async t => {
   const dir = await mkdtemp(join(tmpdir(), "atara-lab-race-"));
