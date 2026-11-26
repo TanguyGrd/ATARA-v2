@@ -2,7 +2,7 @@
 
 **STATUT : MVP de démonstration locale, sans fonds réels.** Le parcours humain → agent IA fonctionne via une API REST locale et des opérations **simulées**, pas encore via la blockchain.
 
-**PR :** https://github.com/TanguyGrd/ATARA-v2/pull/11  
+**PR wallet externe :** https://github.com/TanguyGrd/ATARA-v2/pull/12 (basée sur la PR #11)  
 **Expérience MetaMask distincte :** ../phase0-base-sepolia/ et PR #10.
 
 ## Démarrer en local sur Windows
@@ -10,19 +10,20 @@
 Prérequis : **Node.js 22+**, Git, accès au dépôt privé.
 
 ```powershell
-git clone --branch feature/atara-mvp-web-20261123 https://github.com/TanguyGrd/ATARA-v2.git
+git clone --branch feature/atara-wallet-agnostic-siwe-20261126 https://github.com/TanguyGrd/ATARA-v2.git
 cd ATARA-v2\experiments\atara-mvp
+npm install
 npm run check
 npm start
 ```
 
-L'app démarre à **http://127.0.0.1:4173**. Le terminal affiche un **code propriétaire généré aléatoirement**. Entrez ce code dans l'écran d'accueil. **Ne le publiez pas**. Pour définir un code stable sur **votre propre PC**, configurez la variable d'environnement `ATARA_ADMIN_CODE` (au moins 16 caractères).
+L'app démarre à **http://127.0.0.1:4173**. **Connectez directement votre wallet EVM existant** dans un navigateur avec un wallet injecté (MetaMask, Rabby, etc.), puis signez un message de connexion EIP-4361. Cette signature n'est ni un paiement ni une délégation. Pour la démonstration sans wallet, le terminal affiche toujours un **code local** donnant accès à un espace distinct. Ne le publiez pas.
 
-Aucune dépendance npm n'est requise pour le MVP web. Il n'y a aucun serveur externe, aucun secret GitHub et aucun wallet réel dans cette application.
+Le MVP requiert **viem** (vérification cryptographique des signatures SIWE). Le serveur reste local, sans fond réel et sans connexion blockchain pour ses paiements simulés. Le wallet externe est utilisé **uniquement pour prouver le contrôle de l'adresse**, jamais pour signer les paiements du simulateur.
 
 ### Faire un parcours complet
 
-1. Connectez-vous au tableau de bord avec le code du terminal.
+1. Connectez-vous avec **un wallet existant** via « Connecter mon wallet ». Pour une démonstration sans extension, utilisez le code local (autre espace, sans identité wallet).
 2. Créez un agent avec un budget de **10 USDC fictifs**, un plafond de 3 par opération, une approbation humaine au-dessus de 2 et le destinataire de démonstration `0x1111111111111111111111111111111111111111`.
 3. Copiez le **jeton d'agent affiché une seule fois**. Il n'est pas conservé en clair par le serveur.
 4. Dans l'onglet **Développeurs**, testez un paiement fictif de 2 : il est accepté et journalisé.
@@ -44,7 +45,9 @@ curl -X POST http://127.0.0.1:4173/v1/payments \
 Routes :
 - `GET /v1/permissions` : permissions et budget restant (**jeton d'agent**).
 - `POST /v1/payments` : demande de paiement **simulé** (**jeton d'agent**).
-- `POST /api/auth/login` : session propriétaire (code local).
+- `POST /api/auth/wallet/challenge` : obtenir un défi SIWE lié à l'adresse et au réseau (aucun transfert).
+- `POST /api/auth/wallet/verify` : vérifier la signature EOA et ouvrir une session propre au wallet.
+- `POST /api/auth/login` : session locale alternative de démonstration (code, espace distinct).
 - `GET /api/dashboard` : agents et journal (session propriétaire).
 - `POST /api/agents` : création et jeton (session propriétaire).
 - `POST /api/agents/:id/revoke` : révocation côté serveur (session propriétaire).
@@ -75,7 +78,9 @@ Ce script effectue une requête vers `/v1/permissions`, puis un paiement fictif 
 - Idempotence : même clé + mêmes paramètres = même demande ; clé réutilisée pour une autre demande = 409.
 - Sérialisation des opérations sur un seul processus pour empêcher la double dépense simultanée dans le simulateur.
 - Écriture atomique du journal JSON local, restauration après redémarrage.
-- Code de connexion propriétaire, session éphémère, blocage temporaire après 6 codes incorrects.
+- Authentification par wallet externe EIP-1193 + signature SIWE EIP-4361 avec nonce à usage unique et expiration ; vérification EOA côté serveur, sans clé privée.
+- Isolation des agents et approbations par adresse de wallet propriétaire, y compris après déconnexion/reconnexion.
+- Code local alternatif, espace distinct, session éphémère, blocage temporaire après 6 codes incorrects.
 - CSP et vérification d'origine HTTP pour le navigateur.
 
 Tests : `npm run check`. La CI GitHub lance également un serveur et effectue un smoke test.
@@ -84,7 +89,7 @@ Tests : `npm run check`. La CI GitHub lance également un serveur et effectue un
 
 ```
 Navigateur (HTML/CSS/JS natif)
-    │ HTTP local, code propriétaire
+    │ HTTP local + signature SIWE avec wallet externe (ou code démo)
     ▼
 Node 22 / server.mjs
   ├── /api/...         propriétaire : créer, approuver, révoquer
@@ -100,9 +105,9 @@ Dans le dépôt, la PR #10 démontre séparément les limites MetaMask et la ré
 ## Limitations bloquantes pour la production et un MVP financier réel
 
 - Les opérations ne sont pas signées sur Base Sepolia ni sur mainnet.
-- Pas de connexion Privy, de véritable signataire humain ni de blockchain exploitée depuis la webapp.
+- La signature de **connexion EOA externe fonctionne**. Pas encore de prise en charge EIP-1271, WalletConnect sur mobile ou signature de délégation financière depuis l'interface. Privy reste facultatif pour ceux qui n'ont pas de wallet.
 - Pas de KYC/KYB, ni de partenaires bancaires, ni d'évaluation de conformité MiCA/DSP2.
-- Une seule personne propriétaire ; authentification locale par code, **pas un système multi-utilisateurs**.
+- Les espaces de plusieurs adresses de wallets EOA sont isolés dans le prototype, mais ce n'est **pas** une plateforme multi-utilisateurs prête pour une exposition publique (stockage, sessions, authentification, audit).
 - Les règles ne résistent pas à une compromission du serveur.
 - Le stockage JSON doit rester sur un seul processus avec disque persistant ; **ne pas déployer sur Render Free**, où les fichiers sont perdus après veille ou redéploiement.
 - Pas de chiffrement au repos, d'audit de sécurité indépendant, de journal de conformité ni de récupération.
@@ -110,8 +115,8 @@ Dans le dépôt, la PR #10 démontre séparément les limites MetaMask et la ré
 
 ## Pour passer à un MVP Base Sepolia réellement utilisable
 
-1. Intégrer **Privy web** et vérifier l'identité de l'utilisateur auprès du serveur (pas seulement sur le navigateur).
-2. Déployer le compte MetaMask de l'utilisateur sur Base Sepolia.
+1. Finaliser le parcours **wallet externe** avec EIP-6963/WalletConnect et EIP-1271 pour smart wallets ; Privy pourra être une option pour les utilisateurs sans wallet.
+2. Faire signer une autorisation distincte par le wallet de l'utilisateur ; déployer ou connecter un smart account compatible sur Base Sepolia. Aucun wallet ATARA obligatoire.
 3. Signer une délégation ERC-7710 avec plafond cumulé, destinataire, expiration et exécuteur dédiés.
 4. Faire appeler `DelegationManager` par le véritable exécuteur testnet, sans jamais exposer la clé du propriétaire.
 5. Synchroniser le journal avec les reçus des transactions on-chain.
@@ -119,3 +124,7 @@ Dans le dépôt, la PR #10 démontre séparément les limites MetaMask et la ré
 7. Faire tester par un développeur externe, puis décider du déploiement privé.
 
 **Aucun passage aux fonds réels sans audit indépendant et qualification réglementaire.**
+
+## Décision produit : ATARA n'est pas un wallet obligatoire
+
+Lire [WALLET_ARCHITECTURE.md](./WALLET_ARCHITECTURE.md). La signature de connexion EIP-4361 **ne doit jamais** être réutilisée comme consentement financier. Wallet externe en priorité, BYOW (« Bring Your Own Wallet »), connexion sans compte traditionnel, jetons d'agent ne donnant aucun accès à la clé principale, et capacités financières limitées par contrat à terme.
