@@ -16,12 +16,18 @@
       <p class="eyebrow">HUMAN CONTROL LAYER</p>
       <h1>Gardez le contrôle.<br><em>Laissez vos agents agir.</em></h1>
       <p class="muted">Ce laboratoire teste les budgets et autorisations des agents IA. Aucun fonds réel, aucun transfert blockchain dans cette interface.</p>
+      <div class="wallet-login">
+        <button class="button primary" id="wallet-login" type="button">⬡ Connecter mon wallet existant</button>
+        <p class="small muted">MetaMask, Rabby ou wallet EVM injecté compatible. Signature de connexion uniquement : aucun transfert ni autorisation de dépenser.</p>
+        <p id="wallet-login-error" class="error" role="alert"></p>
+      </div>
+      <div class="login-divider"><span>OU · DÉMONSTRATION LOCALE</span></div>
       <form id="login-form" class="login-form">
         <label for="owner-code">Code propriétaire local</label>
         <input id="owner-code" type="password" placeholder="Code affiché au lancement du serveur" minlength="16" autocomplete="off" required/>
         <button class="button primary" type="submit">Ouvrir ATARA Lab <span>↗</span></button>
       </form>
-      <p class="small subtle">Obtenez le code dans le terminal où le serveur ATARA est lancé. Ne le partagez jamais.</p>
+      <p class="small subtle">Le code local est un accès de démonstration alternatif. Il n'est pas associé à votre wallet. Les espaces restent séparés.</p>
       <p id="login-error" class="error" role="alert"></p>
     </div>
     <div class="login-aside">
@@ -55,7 +61,7 @@
     <main class="main">
       <header class="topbar">
         <div class="breadcrumb">ATARA / <span id="breadcrumb-title">Vue globale</span></div>
-        <div class="top-actions"><span class="mode-label"><i></i> SIMULATION UNIQUEMENT</span><div class="avatar">A</div></div>
+        <div class="top-actions"><span class="mode-label"><i></i> SIMULATION UNIQUEMENT</span><span id="connected-wallet" class="connected-wallet">Espace local</span><div class="avatar">A</div></div>
       </header>
       <div class="content">
         <div id="notice" class="notice hidden" role="alert"></div>
