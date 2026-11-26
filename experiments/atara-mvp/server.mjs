@@ -12,6 +12,7 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { dirname, resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createWalletChallenges } from "./wallet-auth.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const STATIC = join(ROOT, "public");
@@ -130,6 +131,7 @@ export async function createMvpApp({
     if (err.code !== "ENOENT") throw err;
   }
   const sessions = new Map();
+  const walletChallenges = createWalletChallenges();
   const loginAttempts = new Map();
   let queue = Promise.resolve();
 
@@ -157,7 +159,11 @@ export async function createMvpApp({
     if (!token) throw problem(401, "owner_auth", "Session propriétaire requise.");
     const session = sessions.get(hash(token));
     if (!session || session.expiresAt < Date.now()) throw problem(401, "owner_auth", "Session expirée.");
+    return session;
   }
+  // Legacy local demo agents (created before wallet login) are never made visible
+  // to arbitrary newly connected wallets.
+  function agentOwner(agent) { return agent.ownerId ?? "local:demo"; }
   function requireAgent(req) {
     const token = authToken(req);
     if (!token) throw problem(401, "agent_auth", "Jeton d'agent requis.");
@@ -188,9 +194,38 @@ export async function createMvpApp({
       if (!sameOrigin(req)) throw problem(403, "origin", "Origine non autorisée.");
       if (path === "/healthz" && method === "GET") return send(res, 200, { status: "ok", mode: "simulated", blockchain: false });
       if (path === "/api/auth/info" && method === "GET") return send(res, 200, {
-        app: "ATARA Lab", requiresCode: true, mode: "simulation_only",
+        app: "ATARA Lab", requiresCode: false, loginMethods: ["wallet_signature_eoa", "local_demo_code"], mode: "simulation_only",
         network: "offline", protection: "server_only", realFunds: false,
       });
+      if (path === "/api/auth/wallet/challenge" && method === "POST") {
+        const body = await jsonBody(req);
+        const challenge = walletChallenges.prepare({
+          address: body.address,
+          chainId: body.chainId,
+          host: req.headers.host,
+        });
+        return send(res, 200, challenge);
+      }
+      if (path === "/api/auth/wallet/verify" && method === "POST") {
+        const body = await jsonBody(req);
+        const identity = await walletChallenges.verify({
+          nonce: body.nonce, signature: body.signature,
+        });
+        const token = secret();
+        sessions.set(hash(token), {
+          expiresAt: Date.now() + TOKEN_TTL_MS,
+          ownerId: "wallet:" + identity.address.toLowerCase(),
+          address: identity.address,
+          method: identity.method,
+          chainId: identity.chainId,
+        });
+        return send(res, 200, {
+          token, expiresInSeconds: TOKEN_TTL_MS / 1000,
+          wallet: identity.address,
+          authMethod: identity.method,
+          onChainPermissionGranted: false,
+        });
+      }
       if (path === "/api/auth/login" && method === "POST") {
         const ip = req.socket.remoteAddress ?? "local";
         const attempt = loginAttempts.get(ip) ?? { count: 0, until: 0 };
@@ -206,7 +241,7 @@ export async function createMvpApp({
         }
         loginAttempts.delete(ip);
         const token = secret();
-        sessions.set(hash(token), { expiresAt: Date.now() + TOKEN_TTL_MS });
+        sessions.set(hash(token), { expiresAt: Date.now() + TOKEN_TTL_MS, ownerId: "local:demo", method: "local_demo_code" });
         return send(res, 200, { token, expiresInSeconds: TOKEN_TTL_MS / 1000 });
       }
       if (path === "/api/auth/logout" && method === "POST") {
@@ -214,22 +249,26 @@ export async function createMvpApp({
         return send(res, 200, { ok: true });
       }
       if (path === "/api/dashboard" && method === "GET") {
-        requireOwner(req);
-        const agents = state.agents.map(a => compactAgent(a, state.requests));
+        const owner = requireOwner(req);
+        const visibleAgents = state.agents.filter(a => agentOwner(a) === owner.ownerId);
+        const agentIds = new Set(visibleAgents.map(a => a.id));
+        const visibleRequests = state.requests.filter(r => agentIds.has(r.agentId));
+        const agents = visibleAgents.map(a => compactAgent(a, visibleRequests));
         return send(res, 200, {
           mode: "simulated", enforcement: "SERVER_ONLY", blockchain: false,
-          agents, requests: state.requests.map(compactRequest).reverse().slice(0, 100),
+          identity: { method: owner.method, wallet: owner.address ?? null },
+          agents, requests: visibleRequests.map(compactRequest).reverse().slice(0, 100),
           summary: {
             totalAgents: agents.length,
             activeAgents: agents.filter(a => a.status === "active").length,
-            pending: state.requests.filter(r => r.status === "pending").length,
-            spent: format(state.requests.filter(r => r.status === "accepted")
+            pending: visibleRequests.filter(r => r.status === "pending").length,
+            spent: format(visibleRequests.filter(r => r.status === "accepted")
               .reduce((sum, r) => sum + r.amountUnits, 0)),
           },
         });
       }
       if (path === "/api/agents" && method === "POST") {
-        requireOwner(req);
+        const owner = requireOwner(req);
         const body = await jsonBody(req);
         const name = String(body.name ?? "").trim();
         if (name.length < 2 || name.length > 50) throw problem(400, "name", "Nom entre 2 et 50 caractères.");
@@ -252,7 +291,7 @@ export async function createMvpApp({
         const agent = {
           id: uuid(), name, recipient: recipient.toLowerCase(), budgetUnits, perPaymentUnits,
           approvalAboveUnits, expiresAt: end.toISOString(), createdAt: iso(),
-          revokedAt: null, tokenHash: hash(agentToken),
+          revokedAt: null, tokenHash: hash(agentToken), ownerId: owner.ownerId,
         };
         await writeTransaction(db => { db.agents.push(agent); });
         return send(res, 201, {
@@ -263,9 +302,9 @@ export async function createMvpApp({
       }
       const revoke = /^\/api\/agents\/([a-f0-9]{32})\/revoke$/.exec(path);
       if (revoke && method === "POST") {
-        requireOwner(req);
+        const owner = requireOwner(req);
         const result = await writeTransaction(db => {
-          const agent = db.agents.find(a => a.id === revoke[1]);
+          const agent = db.agents.find(a => a.id === revoke[1] && agentOwner(a) === owner.ownerId);
           if (!agent) throw problem(404, "not_found", "Agent introuvable.");
           if (!agent.revokedAt) agent.revokedAt = iso();
           for (const request of db.requests) {
@@ -281,9 +320,9 @@ export async function createMvpApp({
       }
       const decision = /^\/api\/requests\/([a-f0-9]{32})\/(approve|reject)$/.exec(path);
       if (decision && method === "POST") {
-        requireOwner(req);
+        const owner = requireOwner(req);
         const result = await writeTransaction(db => {
-          const request = db.requests.find(r => r.id === decision[1]);
+          const request = db.requests.find(r => r.id === decision[1] && db.agents.some(a => a.id === r.agentId && agentOwner(a) === owner.ownerId));
           if (!request) throw problem(404, "not_found", "Demande introuvable.");
           if (request.status !== "pending") throw problem(409, "already_decided", "Demande déjà décidée.");
           const agent = db.agents.find(a => a.id === request.agentId);
