@@ -17,6 +17,8 @@
       <h1>Gardez le contrôle.<br><em>Laissez vos agents agir.</em></h1>
       <p class="muted">Ce laboratoire teste les budgets et autorisations des agents IA. Aucun fonds réel, aucun transfert blockchain dans cette interface.</p>
       <div class="wallet-login">
+        <label class="wallet-select-label hidden" for="wallet-provider-select" id="wallet-select-label">Choisir un wallet détecté</label>
+        <select class="wallet-provider-select hidden" id="wallet-provider-select" aria-label="Wallet à connecter"></select>
         <button class="button primary" id="wallet-login" type="button">⬡ Connecter mon wallet existant</button>
         <p class="small muted">MetaMask, Rabby ou wallet EVM injecté compatible. Signature de connexion uniquement : aucun transfert ni autorisation de dépenser.</p>
         <p id="wallet-login-error" class="error" role="alert"></p>
