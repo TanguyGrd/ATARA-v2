@@ -1,0 +1,55 @@
+name: Phase 0 — MetaMask delegation (Anvil + typecheck)
+
+on:
+  push:
+    branches:
+      - experiment/phase0-metamask-base-sepolia-20261120
+    paths:
+      - "experiments/phase0-base-sepolia/**"
+      - ".github/workflows/phase0-delegation.yml"
+  pull_request:
+    paths:
+      - "experiments/phase0-base-sepolia/**"
+      - ".github/workflows/phase0-delegation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: experiments/phase0-base-sepolia
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies (no wallet credentials)
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: TypeScript compile check
+        run: npm run typecheck
+      - name: Install Foundry (for isolated Anvil and local Solidity mock)
+        uses: foundry-rs/foundry-toolchain@v1
+      - name: Compile local worthless ERC20 mock
+        run: forge build --root contracts
+      - name: Start isolated Anvil RPC (no fork, no external funds)
+        shell: bash
+        run: |
+          anvil --host 127.0.0.1 --port 8545 --chain-id 84532 --gas-limit 100000000 --silent > /tmp/atara-anvil.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 2 -H 'Content-Type: application/json' \
+              -d '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' \
+              http://127.0.0.1:8545 | grep -q '0x14a34'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/atara-anvil.log
+          exit 1
+      - name: Actual EVM local delegation tests (no keys in CI)
+        run: npm run test:anvil
+      - name: Read-only public Base Sepolia preflight (no keys, no writes)
+        run: npm run preflight:base-sepolia

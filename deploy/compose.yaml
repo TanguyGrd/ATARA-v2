@@ -1,0 +1,39 @@
+# Simulation reference deployment. Run from repository root with -f deploy/compose.yaml.
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: gateway
+    user: "10001:10003"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 256m
+    volumes:
+      - state:/var/lib/atara
+      - transport:/run/atara
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+  agent:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: agent
+    depends_on: [gateway]
+    user: "10002:10003"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 256m
+    volumes:
+      - transport:/run/atara:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+volumes:
+  state:
+  transport:

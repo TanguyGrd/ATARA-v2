@@ -1,0 +1,8 @@
+.git
+node_modules
+work
+.state
+*.token
+*.sqlite*
+.env*
+**/.replay-*

@@ -1,0 +1,89 @@
+# Disposable fake data ONLY. No real RPC, wallet, spend keys or network.
+x-lab: &lab
+  build:
+    context: ../..
+    dockerfile: deploy/offline/Dockerfile
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 96
+  mem_limit: 256m
+  tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+services:
+  init:
+    <<: *lab
+    profiles: [tools]
+    user: '0:0'
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
+    entrypoint: [node, experiments/offline-monero/init-docker.ts]
+    volumes:
+      - gateway-state:/lab/gateway
+      - signer-state:/lab/signer
+      - authority-state:/lab/authority
+      - owner-state:/lab/owner
+      - public-ipc:/lab/public
+      - signer-ipc:/lab/sign
+      - freshness-ipc:/lab/fresh
+  gateway:
+    <<: *lab
+    user: '10001:10003'
+    group_add: ['10006', '10007']
+    depends_on: [signer, authority]
+    command: [node, experiments/offline-monero/cli.ts, gateway, /lab]
+    volumes:
+      - gateway-state:/lab/gateway
+      - public-ipc:/run/public
+      - signer-ipc:/run/sign:ro
+      - freshness-ipc:/run/fresh:ro
+  signer:
+    <<: *lab
+    user: '10004:10006'
+    group_add: ['10007']
+    depends_on: [authority]
+    command: [node, experiments/offline-monero/cli.ts, signer, /lab]
+    volumes:
+      - signer-state:/lab/signer
+      - signer-ipc:/run/sign
+      - freshness-ipc:/run/fresh:ro
+  authority:
+    <<: *lab
+    user: '10005:10007'
+    command: [node, experiments/offline-monero/cli.ts, authority, /lab]
+    volumes:
+      - authority-state:/lab/authority
+      - freshness-ipc:/run/fresh
+  agent:
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+      target: agent
+    user: '10002:10003'
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    depends_on: [gateway]
+    volumes: [public-ipc:/run/public:ro]
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+  owner:
+    <<: *lab
+    profiles: [tools]
+    user: '10001:10003'
+    group_add: ['10006','10007']
+    entrypoint: [node, experiments/offline-monero/cli.ts]
+    volumes:
+      - gateway-state:/lab/gateway
+      - owner-state:/lab/owner:ro
+      - signer-ipc:/run/sign:ro
+      - freshness-ipc:/run/fresh:ro
+volumes:
+  gateway-state:
+  signer-state:
+  authority-state:
+  owner-state:
+  public-ipc:
+  signer-ipc:
+  freshness-ipc:

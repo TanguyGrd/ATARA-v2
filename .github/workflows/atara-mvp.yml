@@ -1,0 +1,63 @@
+name: ATARA MVP — no-funds web/API tests
+
+on:
+  push:
+    branches:
+      - feature/atara-mvp-web-20261123
+      - feature/atara-wallet-agnostic-siwe-20261126
+    paths:
+      - "experiments/atara-mvp/**"
+      - ".github/workflows/atara-mvp.yml"
+  pull_request:
+    paths:
+      - "experiments/atara-mvp/**"
+      - ".github/workflows/atara-mvp.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mvp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: experiments/atara-mvp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install EIP-4361 verification dependency
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Syntax and automated API/security tests
+        run: npm run check
+      - name: Boot local-only server and verify serving
+        shell: bash
+        run: |
+          ATARA_ADMIN_CODE="ci-only-minimum-16-chars" node server.mjs > /tmp/atara-mvp.log 2>&1 &
+          for n in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4173/healthz > /tmp/atara-health.json; then
+              break
+            fi
+            sleep 1
+          done
+          node -e 'const x=require("/tmp/atara-health.json"); if(x.status!=="ok"||x.blockchain!==false)process.exit(1)'
+          curl -fsS http://127.0.0.1:4173/ -o /tmp/atara-page.html
+          grep -q "ATARA" /tmp/atara-page.html
+      - name: Install headless browser driver (CI-only)
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core
+      - name: Browser E2E — owner, agent, payment simulation, revocation
+        run: node scripts/browser-smoke.mjs
+      - name: Package ATARA Lab MVP (no secrets, no node_modules)
+        shell: bash
+        run: |
+          zip -qr "$GITHUB_WORKSPACE/atara-lab-mvp.zip" . -x "node_modules/*" ".data/*" "*.log"
+          unzip -l "$GITHUB_WORKSPACE/atara-lab-mvp.zip" | grep -q "server.mjs"
+      - name: Attach tested MVP package to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: atara-lab-mvp
+          path: atara-lab-mvp.zip
+          if-no-files-found: error
+          retention-days: 14
