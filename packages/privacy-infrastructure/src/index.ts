@@ -17,11 +17,13 @@ export function equalHash(a: string, b: string): boolean {
 export function paymentDigest(p: PaymentRequest): string {
   return hash(JSON.stringify(['atara-payment-v1',p.version,p.requestId,p.paymentId,p.policyId,p.agentId,p.nonce,p.network,p.asset,p.recipient,p.amountAtomic,p.maxFeeAtomic,p.createdAt,p.expiresAt]));
 }
-export function privateDirectory(path: string): string {
+export function privateDirectory(path: string, socketGroup?: number): string {
   const dir = resolve(path);
-  mkdirSync(dir, { mode: 0o700, recursive: true });
+  mkdirSync(dir, { mode: socketGroup === undefined ? 0o700 : 0o750, recursive: true });
   const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0 || stat.uid !== process.getuid?.()) fail('UNSAFE_STATE_DIRECTORY', 503);
+  if (socketGroup !== undefined && (!Number.isSafeInteger(socketGroup) || socketGroup < 0 || socketGroup !== process.getgid?.() || stat.gid !== socketGroup)) fail('UNSAFE_SOCKET_GROUP', 503);
+  const allowedMode = socketGroup === undefined ? 0o700 : 0o750;
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o777) !== allowedMode || stat.uid !== process.getuid?.()) fail('UNSAFE_STATE_DIRECTORY', 503);
   // Reject symlink ancestors as well. Trusted owner must control the parent.
   let parent = dirname(dir);
   while (parent !== dirname(parent)) {

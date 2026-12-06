@@ -18,7 +18,7 @@ Le moteur `authorize` est une fonction pure : demande validée, permission valid
 
 Une permission lie un agent, un réseau, un actif, une liste de destinataires exacts et une fenêtre `[startsAt, expiresAt)`. Les montants sont des chaînes décimales canoniques, converties en `bigint`, avec borne uint64. Aucun flottant ne participe aux décisions. Le coût réservé est `amountAtomic + maxFeeAtomic`.
 
-Les plafonds s’appliquent **par permission** : coût unitaire, somme totale et somme des réservations du jour UTC calculé par le serveur. Toutes les lignes, y compris celles dont l’issue est inconnue, comptent dans les plafonds. Plusieurs permissions approuvées par le propriétaire additionnent leurs capacités ; aucun plafond global de portefeuille n’est actuellement implémenté.
+Les plafonds s’appliquent **par permission** : coût unitaire, somme totale et somme des réservations du jour UTC calculé par le serveur. Toutes les lignes, y compris celles dont l’issue est inconnue, comptent dans les plafonds. Un plafond global obligatoire par agent borne aussi la somme de toutes ses permissions. Il compte frais et réservations de tous statuts, même après révocation/expiration ; aucune remise à zéro automatique. Un plafond commun entre agents distincts au niveau portefeuille reste absent.
 
 `humanApprovalAboveAtomic = 0` impose une confirmation pour tout coût positif. Une confirmation ne dispense jamais des autres contrôles. Le propriétaire inspecte une demande puis confirme son condensat exact via la CLI. Le condensat inclut version, réseau, actif, agent, permission, intention de paiement, identifiant de demande, nonce, destinataire, montant, frais et dates. La confirmation est consommée dans la même transaction que la réservation et expire au plus tard avec la demande ou la permission. SHA-256 n’est pas une signature : la preuve d’autorité repose actuellement sur l’accès OS réservé au propriétaire.
 
@@ -55,3 +55,7 @@ L’API n’écoute pas en TCP. Elle exige un jeton Bearer et refuse les context
 | Pas d’UI ni de fournisseur IA | L’agent est un client du protocole, quel que soit son moteur ; un LLM ne doit jamais autoriser lui-même un paiement |
 
 Voir [le plan stagenet](MONERO_STAGENET_PLAN.md) et [les menaces résiduelles](THREAT_MODEL.md). Aucune de ces décisions n’autorise un passage mainnet.
+
+## Séparation exécutable après audit SA-01
+
+Voir [ISOLATED_DEPLOYMENT.md](ISOLATED_DEPLOYMENT.md) : conteneurs et UID distincts, sans état ni CLI propriétaire dans le conteneur agent, seul le socket est partagé. Le propriétaire reste défini par son accès OS à l’état, désormais restreint techniquement dans ce profil. Un lancement sous le même compte hors de ce profil ne garantit aucune confirmation humaine. Le futur signataire devra encore être séparé du gateway.

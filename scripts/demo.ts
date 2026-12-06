@@ -17,6 +17,7 @@ const store = new PaymentStore(join(dir,'state'));
 const token = randomBytes(32).toString('base64url');
 const now = Date.now();
 store.registerAgent('agent-demo',token);
+store.setAgentLimit('agent-demo','2200');
 store.installPolicy({ id: 'policy-demo', agentId: 'agent-demo', network: 'monero-stagenet', asset: 'XMR', recipients: ['mock:merchant-demo'], startsAt: now, expiresAt: now+3600_000, maxPerPaymentAtomic: '1100', maxTotalAtomic: '2200', maxDailyAtomic: '2200', humanApprovalAboveAtomic: '0' });
 const p = parsePayment({ version: 1, requestId: randomUUID(), paymentId: 'invoice-demo-001', policyId: 'policy-demo', agentId: 'agent-demo', nonce: randomUUID(), network: 'monero-stagenet', asset: 'XMR', recipient: 'mock:merchant-demo', amountAtomic: '1000', maxFeeAtomic: '100', createdAt: now, expiresAt: now+120_000 });
 const { server, socketPath } = await startGateway(new PaymentService(store,new MockPaymentAdapter()),join(dir,'ipc'));

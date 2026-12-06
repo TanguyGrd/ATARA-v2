@@ -24,6 +24,7 @@ export function fixture(overrides: Partial<Policy> = {}) {
   const token = randomBytes(32).toString('base64url');
   const store = new PaymentStore(join(dir,'state'));
   store.registerAgent('agent-test',token);
+  store.setAgentLimit('agent-test','18446744073709551615');
   store.installPolicy(policy(overrides));
   const adapter = new MockPaymentAdapter();
   const clock = { now: NOW };

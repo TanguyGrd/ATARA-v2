@@ -6,7 +6,7 @@ Les actifs actuels sont les permissions locales, jetons d’agents, budgets, con
 
 L’agent peut envoyer des requêtes malveillantes, être victime d’une injection de prompt, divulguer son jeton ou répéter des appels. Il ne dispose pas d’un terminal du propriétaire, de son accès fichiers ni des commandes d’administration. Le propriétaire, l’OS, Node, SQLite, les fichiers du programme et le stockage local sont supposés de confiance. Le journal n’est ni effacé ni restauré à une version antérieure. Aucun partage réseau du fichier SQLite.
 
-Un agent exécutant du code sous le même compte OS que la CLI sort de ce modèle : il pourrait créer une permission, lire les jetons ou modifier la base. Le socket privé et Bearer ne corrigent pas ce problème. L’isolation effective du signataire et de l’administration est une condition de la prochaine étape.
+Un agent exécutant du code sous le même compte OS que la CLI sort de ce modèle : il pourrait créer une permission, lire les jetons ou modifier la base. Le socket privé et Bearer ne corrigent pas ce problème. L’administration est isolée de l’agent dans le profil [Compose](ISOLATED_DEPLOYMENT.md) livré et testé. Le signataire futur reste à isoler séparément.
 
 ## Menaces et contrôles vérifiés
 
@@ -30,7 +30,7 @@ Un agent exécutant du code sous le même compte OS que la CLI sort de ce modèl
 ## Risques ouverts
 
 1. **Stockage en clair.** Montants, horaires, pseudonymes et permissions sont lisibles par le propriétaire de la base et dans une copie du disque. Chiffrement authentifié du stockage par composant éprouvé et gestion OS des secrets à définir avant données réelles.
-2. **Pas de séparation OS des pouvoirs.** Un programme avec les droits du propriétaire peut contourner toutes les règles locales. Ne pas donner au modèle un outil shell général sur cette machine. Une frontière de processus/identité et un protocole de signature contraint restent à concevoir.
+2. **Déploiement hors profil et pouvoirs privilégiés.** Le profil Compose sépare désormais techniquement l’agent de l’administration. Un programme exécuté hors de ce profil avec les droits du propriétaire peut encore contourner toutes les règles locales. Ne pas donner ces droits ou le contrôle de Docker au modèle. Le signataire et son protocole contraint restent à concevoir.
 3. **Compromission du runtime.** Aucun mécanisme ne protège d’une modification du code, d’une dépendance runtime compromise, d’un débogueur privilégié ou d’une base modifiée par son propriétaire.
 4. **Restauration, clonage ou suppression du journal.** Les garanties anti-rejeu et plafonds ne traversent pas deux bases divergentes. Anti-retour arrière et sauvegardes chiffrées restent à traiter ; aucune commande de remise à zéro n’est fournie.
 5. **Disponibilité.** Une réservation abandonnée bloque du budget. Nombre de connexions et tailles sont bornés, mais il n’existe ni quota durable du nombre de demandes, ni mécanisme d’expiration du journal. Un agent autorisé peut épuiser son propre budget ou le disque avec des données valides. Pas de résistance démontrée au déni de service prolongé.
@@ -43,3 +43,7 @@ Un agent exécutant du code sous le même compte OS que la CLI sort de ce modèl
 ## Critères avant portefeuille stagenet
 
 Revue indépendante des autorisations, du journal, de l’administration et des erreurs ; correction des constats bloquants ; décision documentée sur le chiffrement et la séparation des privilèges ; vérification des distributions Monero ; tests avec faux RPC puis environnement stagenet isolé et secrets exclusivement de test. Le branchement d’un portefeuille reste interdit tant que cette revue n’est pas terminée.
+
+## Révision après SA-01 à SA-04
+
+Le profil conteneur impose la séparation agent/propriétaire ; le PoC 01 exécuté sans cette séparation reste un contrôle négatif exploitable. Les limites globales par agent sont obligatoires et transactionnelles : elles incluent toutes les permissions et tous les états, sans libération sur révocation ou expiration. Un plafond portefeuille commun entre plusieurs agents reste à concevoir. Les rapports de première livraison décrivent leur snapshot historique ; voir [SECURITY_FIX_DELIVERY.md](SECURITY_FIX_DELIVERY.md) pour cette correction.

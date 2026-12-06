@@ -19,8 +19,8 @@ async function body(req: IncomingMessage): Promise<unknown> {
   catch { fail('INVALID_JSON', 400); }
 }
 
-export async function startGateway(service: PaymentService, socketDirectory: string): Promise<{ server: Server; socketPath: string }> {
-  const dir = privateDirectory(socketDirectory);
+export async function startGateway(service: PaymentService, socketDirectory: string, socketGroup?: number): Promise<{ server: Server; socketPath: string }> {
+  const dir = privateDirectory(socketDirectory, socketGroup);
   const socketPath = join(dir,'gateway.sock');
   // Never unlink an existing/live socket automatically.
   if (existsSync(socketPath)) fail('SOCKET_ALREADY_EXISTS', 503);
@@ -54,7 +54,7 @@ export async function startGateway(service: PaymentService, socketDirectory: str
   await new Promise<void>((resolve,reject) => {
     server.once('error',reject);
     server.listen(socketPath,() => {
-      try { chmodSync(socketPath,0o600); resolve(); }
+      try { chmodSync(socketPath,socketGroup === undefined ? 0o600 : 0o660); resolve(); }
       catch (error) { server.close(); reject(error); }
     });
   });

@@ -24,7 +24,7 @@ La démonstration utilise un état temporaire sous `work/`, émet une permission
 - Confirmation humaine hors de l’API agent, liée par SHA-256 à l’intégralité de la demande et à son expiration.
 - Authentification par jeton aléatoire, conservé uniquement sous forme de condensat dans le registre ; révocation du jeton ou de la permission.
 - Unicité persistante de `requestId`, `paymentId` et du condensat du nonce ; réservation SQLite avant toute invocation de l’adaptateur.
-- API HTTP sur **socket Unix seulement**, fichier de socket `0600` et répertoires `0700` ; aucun port TCP ni accès navigateur.
+- API HTTP sur **socket Unix seulement** : `0600`/`0700` par défaut ; le profil isolé utilise un groupe de transport dédié (`0660`/`0750`). Aucun port TCP ni accès navigateur.
 - Refus des nouvelles tentatives lorsque le résultat d’un paiement est incertain, y compris après un arrêt du processus.
 
 ## Modules
@@ -57,3 +57,7 @@ Ce prototype n’offre aucune garantie d’anonymat. Le journal SQLite et les pe
 Les trois CORE sont séparés par des contrats, mais s’exécutent encore dans le même processus. Le futur signataire devra disposer d’une isolation effective et vérifier lui-même les autorisations. L’adaptateur Monero reste désactivé jusqu’à la revue indépendante. Aucune construction ZK spécifique, smart contract Monero, stablecoin natif ou intégration Zcash n’est incluse.
 
 La cible est un logiciel ouvert ; la licence de distribution reste à décider par les ayants droit. Le package est provisoirement `UNLICENSED`. Aucun code V1 n’a été copié. Aucun workflow de déploiement ou d’Actions payantes n’est activé.
+
+## Corrections de sécurité après audit indépendant
+
+Avant tout agent exécuteur, utiliser le [profil isolé](docs/ISOLATED_DEPLOYMENT.md). Un plafond global propriétaire est désormais obligatoire pour chaque agent ; les anciens jetons sont bloqués tant que ce plafond n’est pas défini. Voir [LOCAL_API.md](docs/LOCAL_API.md), [le plan de chiffrement](docs/LOCAL_ENCRYPTION_PLAN.md) et [la livraison des corrections](docs/SECURITY_FIX_DELIVERY.md). Le chiffrement n’est pas encore implémenté ; aucune intégration Monero n’est activée.
