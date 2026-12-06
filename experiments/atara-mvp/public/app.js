@@ -2,7 +2,7 @@
 // ATARA Lab: local interactive dashboard. All USDC amounts are simulated.
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
-const state = { token: sessionStorage.getItem("atara_owner_session"), data: null, secret: null };
+const state = { token: sessionStorage.getItem("atara_owner_session"), data: null, secret: null, walletProvider: null, walletAddress: null };
 const labels = {
   accepted: "Autorisé (simulé)", rejected: "Refusé", pending: "Validation requise",
   active: "Actif", expired: "Expiré", revoked: "Révoqué",
@@ -157,6 +157,10 @@ function renderTable(body, requests, extended) {
   });
 }
 function render(data) {
+  state.walletAddress = data.identity?.wallet ?? null;
+  $("#connected-wallet").textContent = data.identity?.wallet
+    ? shortAddress(data.identity.wallet)
+    : "Espace démo local";
   $("#stat-active").textContent = data.summary.activeAgents;
   $("#stat-spent").textContent = data.summary.spent;
   $("#stat-pending").textContent = data.summary.pending;
@@ -173,6 +177,77 @@ function showModal(id, show) {
     $("#expires").value = local.toISOString().slice(0, 16);
   }
 }
+function hexUtf8(message) {
+  return "0x" + Array.from(new TextEncoder().encode(message),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function walletSignIn() {
+  const button = $("#wallet-login");
+  const error = $("#wallet-login-error");
+  error.textContent = "";
+  button.disabled = true;
+  try {
+    const provider = window.ethereum;
+    if (!provider?.request) {
+      throw new Error("Aucun wallet EVM détecté. Ouvrez ATARA dans un navigateur avec MetaMask ou Rabby.");
+    }
+    const addresses = await provider.request({ method: "eth_requestAccounts" });
+    if (!Array.isArray(addresses) || typeof addresses[0] !== "string") {
+      throw new Error("Le wallet n'a fourni aucune adresse.");
+    }
+    const address = addresses[0];
+    const chainIdHex = await provider.request({ method: "eth_chainId" });
+    const chainId = Number.parseInt(chainIdHex, 16);
+    if (!Number.isSafeInteger(chainId) || chainId < 1) {
+      throw new Error("Réseau EVM invalide.");
+    }
+    // The server issues the exact EIP-4361 message. We don't invent or alter it.
+    const challenge = await api("/api/auth/wallet/challenge", {
+      method: "POST", owner: false, body: { address, chainId },
+    });
+    // A personal_sign signature proves control of the wallet. No tx is sent.
+    const signature = await provider.request({
+      method: "personal_sign", params: [hexUtf8(challenge.message), address],
+    });
+    const verified = await api("/api/auth/wallet/verify", {
+      method: "POST", owner: false,
+      body: { nonce: challenge.nonce, signature },
+    });
+    state.token = verified.token;
+    state.walletProvider = provider;
+    state.walletAddress = verified.wallet;
+    sessionStorage.setItem("atara_owner_session", verified.token);
+    $("#login").classList.add("hidden");
+    $("#shell").classList.remove("hidden");
+    section("overview");
+    await loadDashboard();
+    if (!provider.__ataraListenersAdded && typeof provider.on === "function") {
+      provider.__ataraListenersAdded = true;
+      // Changing addresses or chain invalidates the current browser session.
+      // The server keeps its 8-hour session only until logout or expiration.
+      const disconnectIfWallet = () => {
+        if (state.walletAddress) {
+          void logoutSession();
+          toast("Wallet modifié : reconnecte-toi pour confirmer ton identité.");
+        }
+      };
+      provider.on("accountsChanged", disconnectIfWallet);
+      provider.on("chainChanged", disconnectIfWallet);
+    }
+  } catch (err) {
+    error.textContent = err?.message ?? "La connexion wallet a échoué.";
+  } finally {
+    button.disabled = false;
+  }
+}
+async function logoutSession() {
+  try { if (state.token) await api("/api/auth/logout", { method: "POST" }); } catch {}
+  state.token = null; state.data = null; state.walletAddress = null;
+  sessionStorage.removeItem("atara_owner_session");
+  $("#shell").classList.add("hidden");
+  $("#login").classList.remove("hidden");
+}
+$("#wallet-login").addEventListener("click", walletSignIn);
 $("#login-form").addEventListener("submit", async event => {
   event.preventDefault();
   $("#login-error").textContent = "";
@@ -188,12 +263,7 @@ $("#login-form").addEventListener("submit", async event => {
     await loadDashboard();
   } catch (error) { $("#login-error").textContent = error.message; }
 });
-$("#logout").addEventListener("click", async () => {
-  try { await api("/api/auth/logout", { method: "POST" }); } catch {}
-  state.token = null; state.data = null;
-  sessionStorage.removeItem("atara_owner_session");
-  $("#shell").classList.add("hidden"); $("#login").classList.remove("hidden");
-});
+$("#logout").addEventListener("click", logoutSession);
 document.addEventListener("click", event => {
   const button = event.target.closest("[data-view],[data-action]");
   if (!button) return;

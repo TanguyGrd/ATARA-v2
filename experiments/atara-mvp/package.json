@@ -3,11 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "ATARA Lab: local-only, zero-funds interactive MVP with external agent API",
-  "engines": { "node": ">=22" },
+  "description": "Wallet-agnostic ATARA Lab simulation MVP: EIP-1193 wallet login, EIP-4361 authentication, owner-scoped agent permissions",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
     "check": "node --check server.mjs && node --check public/app.js && npm test"
+  },
+  "dependencies": {
+    "viem": "2.31.4"
   }
 }
