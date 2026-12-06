@@ -1,5 +1,9 @@
 # API locale et administration
 
+> État courant CA-01/CA-02 : plafonds partagés implémentés ; exécution et approbation du gateway
+> bloquées faute de témoin non restaurable qualifié. Les exemples de paiement positifs sont des
+> simulations de test. Voir [CA01](CA01_SHARED_LIMITS.md) et [CA02](CA02_ROLLBACK_DESIGN.md).
+
 ## Frontière de confiance
 
 Le propriétaire utilise la CLI. L’agent utilise seulement deux routes HTTP sur un socket Unix privé. Il n’existe aucune route d’approbation, création/révocation de permissions, export de clé, signature libre ou RPC arbitraire. Aucun fournisseur IA ni clé OpenAI n’est nécessaire.
@@ -129,3 +133,13 @@ Faire une sauvegarde cohérente propriétaire avant migration ; ne pas revenir �
 pour réactiver un budget. Node hors `>=24.22.1 <25` est refusé à l'installation et aux entrées CLI.
 
 Pour les paiements incertains, suivre [UNKNOWN_RECONCILIATION.md](UNKNOWN_RECONCILIATION.md).
+
+## Révision CA-01 / CA-02 — état courant
+
+Les instructions d'approbation et de démarrage direct précédentes décrivent la livraison antérieure.
+Le gateway exige désormais UID 10001 / GID 10003 et reste bloqué faute de témoin qualifié ; aucune
+configuration CLI ou variable d'environnement ne permet de le débloquer. Les seules exécutions de
+paiements de cette livraison ont lieu dans les simulations explicitement injectées des tests/démo.
+Pour les nouvelles commandes propriétaire, limites partagées et migration schéma 3, voir
+[CA01_SHARED_LIMITS.md](CA01_SHARED_LIMITS.md). Pour le gel et la réconciliation, voir
+[CA02_ROLLBACK_DESIGN.md](CA02_ROLLBACK_DESIGN.md). L'API agent conserve sa liste fermée de champs.

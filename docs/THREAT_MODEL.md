@@ -1,5 +1,9 @@
 # Modèle de menaces
 
+> État courant CA-01/CA-02 : plafonds partagés implémentés ; exécution et approbation du gateway
+> bloquées faute de témoin non restaurable qualifié. Les exemples de paiement positifs sont des
+> simulations de test. Voir [CA01](CA01_SHARED_LIMITS.md) et [CA02](CA02_ROLLBACK_DESIGN.md).
+
 ## Périmètre, actifs et hypothèses
 
 Les actifs actuels sont les permissions locales, jetons d’agents, budgets, confirmations et preuves anti-rejeu. Tous les paiements sont fictifs. Le futur portefeuille ajoutera des secrets et un pouvoir de signature qui ne sont pas présents ici.
@@ -46,4 +50,14 @@ Revue indépendante des autorisations, du journal, de l’administration et des 
 
 ## Révision après SA-01 à SA-04
 
-Le profil conteneur impose la séparation agent/propriétaire ; le PoC 01 exécuté sans cette séparation reste un contrôle négatif exploitable. Les limites globales par agent sont obligatoires et transactionnelles : elles incluent toutes les permissions et tous les états, sans libération sur révocation ou expiration. Un plafond portefeuille commun entre plusieurs agents reste à concevoir. Les rapports de première livraison décrivent leur snapshot historique ; voir [SECURITY_FIX_DELIVERY.md](SECURITY_FIX_DELIVERY.md) pour cette correction.
+Le profil conteneur impose la séparation agent/propriétaire ; le PoC 01 exécuté sans cette séparation reste un contrôle négatif exploitable. Les limites globales par agent sont obligatoires et transactionnelles : elles incluent toutes les permissions et tous les états, sans libération sur révocation ou expiration. Le plafond portefeuille partagé et le plafond destinataire canonique sont désormais appliqués. Les rapports de première livraison décrivent leur snapshot historique ; voir [SECURITY_FIX_DELIVERY.md](SECURITY_FIX_DELIVERY.md) pour cette correction.
+
+## CA-02 : politique effective de blocage
+
+Aucun fournisseur non restaurable n'est qualifié. Le gateway bloque donc tous les paiements ; les
+preuves du protocole anti-retour-arrière utilisent un modèle de témoin de test explicitement nommé.
+Restaurer ensemble ce modèle et SQLite reste indétectable : ce contrôle négatif est exécuté, pas caché.
+Le chiffrement ne résout pas la fraîcheur. Voir [CA02_ROLLBACK_DESIGN.md](CA02_ROLLBACK_DESIGN.md) pour
+les conditions d'une future autorité, les crashs, copies, restaurations partielles et la réconciliation.
+Le gateway ne contient ni modèle de témoin ni moyen d'activation par l'agent. Les administrateurs/OS
+privilégiés restent de confiance ; un contrôle d'UID n'est pas une attestation du profil Docker.

@@ -9,6 +9,8 @@ import { startGateway } from './server.ts';
 
 let store: PaymentStore | undefined;
 try {
+  // A UID check catches deployment mistakes; the Docker boundary remains essential.
+  if (process.getuid?.() !== 10001 || process.getgid?.() !== 10003) throw new PaymentError('ISOLATED_GATEWAY_IDENTITY_REQUIRED',503);
   const stateDir = process.env.ATARA_STATE_DIR;
   const socketDir = process.env.ATARA_SOCKET_DIR;
   if (!stateDir || !socketDir) throw new PaymentError('STATE_AND_SOCKET_DIRECTORIES_REQUIRED',503);
@@ -16,7 +18,7 @@ try {
   const group = process.env.ATARA_SOCKET_GID;
   if (group !== undefined && !/^(0|[1-9][0-9]*)$/.test(group)) throw new PaymentError('UNSAFE_SOCKET_GROUP',503);
   const { server } = await startGateway(new PaymentService(store,new MockPaymentAdapter()),socketDir,group === undefined ? undefined : Number(group));
-  process.stdout.write(operationalEvent('gateway_started')+'\n');
+  process.stdout.write(operationalEvent('gateway_started_blocked')+'\n');
   let stopping = false;
   const stop = () => {
     if (stopping) return;

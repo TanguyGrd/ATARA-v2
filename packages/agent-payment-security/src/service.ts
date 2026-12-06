@@ -16,6 +16,7 @@ export class PaymentService {
   }
   authenticate(token: string): void { this.#store.authenticate(token); }
   async pay(token: string, value: unknown): Promise<Receipt> {
+    this.#store.assertPaymentExecution();
     // Commit reservation before adapter invocation. No retry on uncertain state.
     const p = this.#store.reserve(token,value,this.#clock());
     try {

@@ -64,3 +64,37 @@ reste propriétaire. Aucun nœud/RPC Monero n'a été contacté pour cette éval
 
 Sources primaires consultées le 9 novembre 2026 : [conception SQLCipher](https://www.zetetic.net/sqlcipher/design/),
 [gestion des clés SQLCipher](https://www.zetetic.net/sqlcipher/database-key-material/).
+
+## Préparation exécutable après CA-01 / CA-02
+
+`packages/privacy-infrastructure/src/sqlcipher-readiness.ts` refuse effectivement le backend
+`node:sqlite` courant : celui-ci ignore `PRAGMA cipher_version` et ne devient pas chiffré parce
+qu'un paramètre « encryption=true » est déclaré. Les tests vérifient ce refus. Cette sonde n'est
+pas une implémentation du chiffrement et une version SQLCipher annoncée ne prouve pas qu'une
+base a reçu une clé. Aucun binding SQLCipher ni coffre OS n'a été qualifié ou connecté ici.
+
+Prochaine étape séparée : choisir un binding natif maintenu, conserver la clé dans une identité
+OS propriétaire distincte des agents, ouvrir une nouvelle base chiffrée avec la clé avant tout
+accès aux pages, vérifier `cipher_integrity_check` et l'échec avec mauvaise clé/absence de clé,
+puis effectuer la migration arrêtée avec budgets et anti-rejeu inchangés. Tester aussi les
+journaux, fichiers temporaires, sauvegardes et restaurations partielles. Ne jamais rétrograder
+automatiquement vers SQLite en clair. La clé ne sera fournie ni via argv/env ni via le socket agent.
+Aucune cryptographie, dérivation de clé ou enveloppe de chiffrement maison ne sera ajoutée.
+
+Un coffre OS ne constitue pas un témoin de fraîcheur ; une base chiffrée ancienne peut encore
+ressusciter un budget. Voir [CA02_ROLLBACK_DESIGN.md](CA02_ROLLBACK_DESIGN.md).
+
+Les schémas actuels exigent seulement des identifiants opaques et des alias simulés, aucun nom,
+email ou document d'identité civile. ATARA n'ajoute pas d'identification pour des fonctions pouvant
+fonctionner sans elle ; les obligations éventuelles d'une future intégration relèvent d'une
+évaluation distincte. Le besoin de confidentialité ne doit pas être présenté comme une garantie
+d'anonymat : identifiants, destinataires, coûts et horaires permettent des corrélations.
+
+Le journal financier est actuellement conservé pour les plafonds et l'anti-rejeu. Il ne doit pas
+être purgé arbitrairement. Une future politique de rétention devra préserver des compteurs et
+preuves anti-rejeu durables. Les logs opérationnels restent des événements fixes ; ni clés,
+jetons, corps de requêtes, empreintes du témoin, soldes ni données de portefeuille n'y figurent.
+Le démarrage livré affiche `gateway_started_blocked`, ce qui indique l'état bloqué sans publier
+l'historique ou les limites. Les traces des PoC contiennent uniquement des données fictives.
+
+Référence complémentaire : [API officielle SQLCipher](https://www.zetetic.net/sqlcipher/sqlcipher-api/).

@@ -1,5 +1,9 @@
 # Déploiement de référence isolé — simulation seulement
 
+> État courant CA-01/CA-02 : plafonds partagés implémentés ; exécution et approbation du gateway
+> bloquées faute de témoin non restaurable qualifié. Les exemples de paiement positifs sont des
+> simulations de test. Voir [CA01](CA01_SHARED_LIMITS.md) et [CA02](CA02_ROLLBACK_DESIGN.md).
+
 Le profil supporté pour un agent capable d'exécuter du code est `deploy/compose.yaml`.
 Ne donner à cet agent ni le shell du propriétaire, ni l'accès à Docker/WSL, ni le dépôt hôte,
 ni les volumes d'état. Un agent sous le compte propriétaire reste capable de contourner
@@ -53,3 +57,14 @@ Ne pas supprimer le volume d'état pour résoudre un problème de socket ou de p
 Un volume Docker local n'est pas chiffré par ce profil. N'utiliser que des données fictives.
 
 Référence : [spécification Compose officielle](https://docs.docker.com/reference/compose-file/).
+
+## Mise à jour CA-01 / CA-02
+
+L'opérateur propriétaire doit utiliser ce profil et vérifier les UID, montages, absence de Docker
+socket et séparation des processus. `gateway-process.ts` refuse un UID/GID différent de 10001/10003 :
+ce contrôle détecte une erreur de lancement, pas une attestation du conteneur. L'agent reste UID 10002.
+Le test actuel conserve les sondes d'isolation mais vérifie désormais un refus 503 faute de témoin
+qualifié, y compris après tentative d'approbation propriétaire ; aucune réservation n'est écrite.
+Le flux 403→201 de la première livraison est historique. Les flux positifs actuels sont uniquement
+ceux de la démo et des tests, avec le témoin de simulation explicitement injecté et absent des images.
+Aucun second fichier ou volume local n'est présenté comme non restaurable.

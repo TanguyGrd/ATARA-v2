@@ -1,5 +1,9 @@
 # Architecture retenue — première livraison
 
+> État courant CA-01/CA-02 : plafonds partagés implémentés ; exécution et approbation du gateway
+> bloquées faute de témoin non restaurable qualifié. Les exemples de paiement positifs sont des
+> simulations de test. Voir [CA01](CA01_SHARED_LIMITS.md) et [CA02](CA02_ROLLBACK_DESIGN.md).
+
 ## Objectif et état réel
 
 La cible est une infrastructure de paiement privé non custodiale. La livraison actuelle fournit uniquement la frontière de contrôle d’un paiement simulé. Elle ne crée ni portefeuille, ni identité, ni compte distant. Un identifiant d’agent est un pseudonyme local, pas une identité civile.
@@ -18,7 +22,7 @@ Le moteur `authorize` est une fonction pure : demande validée, permission valid
 
 Une permission lie un agent, un réseau, un actif, une liste de destinataires exacts et une fenêtre `[startsAt, expiresAt)`. Les montants sont des chaînes décimales canoniques, converties en `bigint`, avec borne uint64. Aucun flottant ne participe aux décisions. Le coût réservé est `amountAtomic + maxFeeAtomic`.
 
-Les plafonds s’appliquent **par permission** : coût unitaire, somme totale et somme des réservations du jour UTC calculé par le serveur. Toutes les lignes, y compris celles dont l’issue est inconnue, comptent dans les plafonds. Un plafond global obligatoire par agent borne aussi la somme de toutes ses permissions. Il compte frais et réservations de tous statuts, même après révocation/expiration ; aucune remise à zéro automatique. Un plafond commun entre agents distincts au niveau portefeuille reste absent.
+Les plafonds s’appliquent **par permission** : coût unitaire, somme totale et somme des réservations du jour UTC calculé par le serveur. Toutes les lignes, y compris celles dont l’issue est inconnue, comptent dans les plafonds. Un plafond global obligatoire par agent borne aussi la somme de toutes ses permissions. Il compte frais et réservations de tous statuts, même après révocation/expiration ; aucune remise à zéro automatique. Les plafonds partagés entre agents sont désormais appliqués par portefeuille et destinataire canonique, en plus du plafond agent.
 
 `humanApprovalAboveAtomic = 0` impose une confirmation pour tout coût positif. Une confirmation ne dispense jamais des autres contrôles. Le propriétaire inspecte une demande puis confirme son condensat exact via la CLI. Le condensat inclut version, réseau, actif, agent, permission, intention de paiement, identifiant de demande, nonce, destinataire, montant, frais et dates. La confirmation est consommée dans la même transaction que la réservation et expire au plus tard avec la demande ou la permission. SHA-256 n’est pas une signature : la preuve d’autorité repose actuellement sur l’accès OS réservé au propriétaire.
 
@@ -59,3 +63,11 @@ Voir [le plan stagenet](MONERO_STAGENET_PLAN.md) et [les menaces résiduelles](T
 ## Séparation exécutable après audit SA-01
 
 Voir [ISOLATED_DEPLOYMENT.md](ISOLATED_DEPLOYMENT.md) : conteneurs et UID distincts, sans état ni CLI propriétaire dans le conteneur agent, seul le socket est partagé. Le propriétaire reste défini par son accès OS à l’état, désormais restreint techniquement dans ce profil. Un lancement sous le même compte hors de ce profil ne garantit aucune confirmation humaine. Le futur signataire devra encore être séparé du gateway.
+
+## Révision de la fondation après le contre-audit
+
+[CA01_SHARED_LIMITS.md](CA01_SHARED_LIMITS.md) décrit le schéma 3, l'identité de portefeuille locale,
+les alias propriétaires immuables et les limites atomiques. [CA02_ROLLBACK_DESIGN.md](CA02_ROLLBACK_DESIGN.md)
+distingue le protocole testé avec un témoin simulé et la racine non restaurable encore absente.
+Sans fournisseur qualifié, le gateway et l'approbation sont bloqués ; documenter une architecture
+ne suffit pas à autoriser un paiement. Le simulateur du témoin n'est pas livré dans les images.
