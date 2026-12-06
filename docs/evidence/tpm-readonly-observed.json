@@ -1,0 +1,40 @@
+{
+  "source": "Observed native TBS calls during this mission; no new hardware query was performed to write this report",
+  "mode": "READ_ONLY",
+  "deviceInfoResult": "0x8028400F",
+  "interpretation": "TBS_E_TPM_NOT_FOUND",
+  "tpmVersion": null,
+  "physicalPresence": "NOT_VERIFIED",
+  "capabilities": [
+    {
+      "query": "fixed-properties",
+      "tbsResult": "0x8028400F"
+    },
+    {
+      "query": "variable-properties",
+      "tbsResult": "0x8028400F"
+    },
+    {
+      "query": "commands",
+      "tbsResult": "0x8028400F"
+    }
+  ],
+  "hardwareWrites": 0,
+  "enrolled": false,
+  "qualified": false,
+  "otherObservations": {
+    "cim": "ACCESS_DENIED",
+    "tpmtool": "0x800710DF",
+    "pnp": "AMD PSP Device only; not proof of an exposed TPM",
+    "wslUbuntu": "WSL/Service/E_UNEXPECTED; no Linux device inventory obtained",
+    "disposableContainer": "NO_TPM_DEVICE_VISIBLE; TPM2_TOOLS_NOT_INSTALLED"
+  },
+  "notMeasured": [
+    "NV counter availability",
+    "TPM specification/manufacturer version",
+    "write latency",
+    "NV endurance",
+    "write authorization",
+    "hardware identity/attestation"
+  ]
+}
