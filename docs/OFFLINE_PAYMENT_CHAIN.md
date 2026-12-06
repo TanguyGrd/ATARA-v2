@@ -84,4 +84,4 @@ En cas de divergence, conserver tous les fichiers des domaines et journaux, arr�
 
 Avant une intégration réelle, la récupération devra établir un état de référence depuis un domaine réellement indépendant et, ultérieurement, des observations du wallet/nœud contrôlées. Toute opération incertaine reste comptabilisée. Une migration d'identité doit invalider les anciennes instances sans réinitialiser l'exposition. Rien de cela n'est présenté ici comme implémenté.
 
-Voir [les formes RPC et les unités](OFFLINE_MONERO_RPC.md), [le modèle de menaces](OFFLINE_THREAT_MODEL.md), [le plan de consolidation sans fusion](PR_CONSOLIDATION_PLAN.md) et [la passation indépendante](OFFLINE_CLAUDE_HANDOFF.md).
+Voir [les formes RPC et les unités](OFFLINE_MONERO_RPC.md), [le modèle de menaces](OFFLINE_THREAT_MODEL.md) et [le modèle de menaces général](THREAT_MODEL.md).

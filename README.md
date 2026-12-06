@@ -1,83 +1,98 @@
-# ATARA V2
+# ATARA
 
-> Après l'audit #8 : [première chaîne Monero entièrement fictive](docs/OFFLINE_PAYMENT_CHAIN.md),
-> `npm run demo:offline`, signataire Docker séparé et autorité de fraîcheur expérimentale.
-> [Menaces et blocages avant stagenet](docs/OFFLINE_THREAT_MODEL.md) ;
-> [plan de consolidation soumis, aucune fusion exécutée](docs/PR_CONSOLIDATION_PLAN.md).
-> Production toujours bloquée : ni racine anti-restauration qualifiée ni SQLCipher actif.
+**A financial trust layer for AI agents and the people who own the money.**
 
-> Après PR #6 : [diagnostic/qualification non acquise](docs/ROOT_QUALIFICATION.md) et
-> [compteurs transactionnels](docs/INCREMENTAL_ACCOUNTING.md). Production toujours bloquée,
-> aucun TPM enrôlé ni chiffrement actif. Les rapports antérieurs décrivent leur propre snapshot.
+ATARA lets a person delegate *limited* spending power to an AI agent or an application without handing over their keys or unlimited access to their funds. The owner sets the rules; the infrastructure enforces them, not a prompt.
 
-ATARA vise une infrastructure financière locale, non custodiale et modulaire : l’utilisateur garde ses clés, un agent propose un paiement et un moteur déterministe applique les permissions du propriétaire.
+> **Status: research prototype, local simulation only.**
+> No real funds move. No wallet key is used to sign payments. Payments are simulated.
+> This code has **not** been independently audited. Do not use it with real assets.
+> There is no hosted service, no card, and no fiat on/off-ramp in this repository.
 
-**Cette livraison est un prototype de simulation. Aucun portefeuille Monero, aucune clé de portefeuille, aucun fonds et aucune diffusion réseau de transaction.** `monero-stagenet` désigne le réseau cible du protocole ; les destinataires actuels sont exclusivement des alias `mock:…`.
+## Why
 
-## État après le contre-audit CA-01 / CA-02
+AI agents can now research, build and book things, but letting them pay is risky. An agent should never need the owner's main private key, recovery phrase, full balance or identity. And if an agent is compromised, manipulated or hit by prompt injection, it must not be able to go beyond what it was actually allowed to do.
 
-Les plafonds partagés agent/destinataire/portefeuille sont implémentés. **Le gateway livré bloque
-les paiements et l'approbation avec `ROLLBACK_PROTECTION_UNAVAILABLE`**, faute de témoin non
-restaurable qualifié. Les tests et `npm run demo` utilisent explicitement un témoin logiciel de
-simulation, absent des images gateway et agent. Ils ne démontrent pas une protection matérielle.
-Voir [les limites partagées](docs/CA01_SHARED_LIMITS.md) et [la conception anti-retour-arrière](docs/CA02_ROLLBACK_DESIGN.md).
-Le point d'entrée gateway exige l'UID:GID du profil Docker ; le mode direct hors profil est refusé.
-Les instructions historiques de démonstration ci-dessous ne débloquent aucun portefeuille.
+ATARA's answer is a permission layer between the owner and the agent:
 
-## Essayer le socle
+- **Permissions** scoped to one agent.
+- **Budgets** (total and per period) and a **per-transaction cap**.
+- **Allowlisted recipients**: payments to anyone else are refused.
+- **Expiry**: an authorization stops working after its end date.
+- **Human approval** above a threshold the owner chooses.
+- **Revocation** at any time; a revoked agent token is rejected.
+- **Bring your own wallet (BYOW)**: the owner keeps their existing wallet. ATARA is not meant to be "yet another wallet".
+- **Sign-In with Ethereum (SIWE, EIP-4361)** to prove control of a wallet address without any transfer.
+- **Replay and double-spend protection** on the request side (idempotency keys, unique request IDs).
 
-Prérequis : Linux ou macOS, Node.js **24.22.1** (branche 24), npm. Les tests ont été exécutés sur Linux. Windows n’est pas pris en charge par le transport Unix de cette livraison.
+## BlindPay — the first product
+
+ATARA is the trust layer; **BlindPay** is the first application built on it. BlindPay lets an owner give an AI agent or app a limited, programmable payment capability — for example a monthly budget, a per-payment cap, a list of approved API providers, a 30-day lifetime and mandatory confirmation above a threshold — while the agent never sees the owner's main key.
+
+Privacy is a design goal: an agent should only learn what it needs to complete its task. What is actually protected, and by whom, is still being designed and is not claimed here.
+
+## What is in this repository
+
+| Path | What it is |
+| --- | --- |
+| [`experiments/atara-mvp`](experiments/atara-mvp) | **ATARA Lab** — local web app + REST API. Wallet sign-in (EIP-1193 + SIWE), owner-scoped agents, budgets, caps, allowlists, expiry, human approval, revocation. Payments are simulated and always return `txHash: null`. UI in French. |
+| [`packages/`](packages), [`apps/local-gateway`](apps/local-gateway) | **Core prototype** (TypeScript): strict request validation, immutable per-agent permissions, atomic shared ceilings (agent / recipient / wallet), conservative reservation of amount + max fees, human confirmation bound to the full request, token auth stored as hashes, Unix-socket-only local API, refusal to retry when a payment outcome is unknown. The production gateway deliberately refuses payments (`ROLLBACK_PROTECTION_UNAVAILABLE`) until a qualified anti-rollback witness exists. |
+| [`experiments/offline-monero`](experiments/offline-monero) | Fully **fake, offline** Monero-style payment chain: separate signer process, experimental freshness authority. No wallet, no network, no real signature. |
+| [`experiments/phase0-base-sepolia`](experiments/phase0-base-sepolia) | Isolated **testnet-only** spike with the MetaMask Delegation Framework (ERC-4337 smart account) on a local Anvil chain and read-only Base Sepolia checks. Uses a worthless mock token locally. |
+| [`security-audit/`](security-audit) | Adversarial regression scripts replayed by `npm run test:adversarial`. Internal checks, **not** an independent audit. |
+| [`docs/`](docs) | Architecture, threat model, local API, encryption plan, stagenet plan (mostly in French). |
+
+## Run it locally
+
+### ATARA Lab (web app)
+
+Requires Node.js 22+.
+
+```sh
+cd experiments/atara-mvp
+npm install
+npm run check   # syntax check + tests
+npm start       # http://127.0.0.1:4173
+```
+
+Connect an injected EVM wallet (MetaMask, Rabby, …) and sign the SIWE message — this signature is neither a payment nor a delegation. Without a wallet, the terminal prints a local demo code. Then create an agent with a fake budget, copy its one-time token, and call the agent API:
+
+```sh
+curl -X POST http://127.0.0.1:4173/v1/payments \
+  -H "Authorization: Bearer <AGENT_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient":"0x1111111111111111111111111111111111111111","amount":"2","idempotencyKey":"op-0001"}'
+```
+
+Responses: `200` accepted (logged locally, not executed), `202` waiting for human approval, `403` refused, `401` after revocation or expiry.
+
+### Core prototype
+
+Requires Linux or macOS and Node.js 24.22.1 (see `.nvmrc`).
 
 ```sh
 npm ci --ignore-scripts
-npm run check
-npm run demo
+npm run check              # typecheck + test suite
+npm run demo               # simulated permission → refusal → owner approval → payment → replay refused
+npm run demo:offline       # fake offline payment chain
+npm run test:adversarial   # adversarial regression scripts
 ```
 
-La démonstration utilise un état temporaire sous `work/`, émet une permission fictive, vérifie le refus sans confirmation humaine, simule l’action du propriétaire, obtient un paiement simulé et refuse son rejeu. Elle ne contacte aucun fournisseur IA ou de paiement. Ses jetons restent en mémoire.
+### Testnet delegation spike
 
-## Fonctionnalités livrées
+See [`experiments/phase0-base-sepolia/README.md`](experiments/phase0-base-sepolia/README.md). Requires Foundry for the local Anvil test. Use disposable testnet keys only.
 
-- Demandes de paiement strictement validées ; montants entiers `bigint` exprimés en unités atomiques XMR.
-- Permissions immuables, propres à un agent, avec destinataires autorisés, dates de validité, plafond par paiement, plafond quotidien UTC et plafond sur toute la permission.
-- Réservation conservatrice du montant **et du maximum des frais** ; aucune restitution automatique du budget dans cette version.
-- Confirmation humaine hors de l’API agent, liée par SHA-256 à l’intégralité de la demande et à son expiration.
-- Authentification par jeton aléatoire, conservé uniquement sous forme de condensat dans le registre ; révocation du jeton ou de la permission.
-- Unicité persistante de `requestId`, `paymentId` et du condensat du nonce ; réservation SQLite avant toute invocation de l’adaptateur.
-- API HTTP sur **socket Unix seulement** : `0600`/`0700` par défaut ; le profil isolé utilise un groupe de transport dédié (`0660`/`0750`). Aucun port TCP ni accès navigateur.
-- Refus des nouvelles tentatives lorsque le résultat d’un paiement est incertain, y compris après un arrêt du processus.
+## Known limitations
 
-## Modules
+- Everything is simulated; no real payment rail is connected.
+- The SQLite ledger is **not encrypted at rest**; use fake data only.
+- File permissions do not protect against software running under the same OS account, or root. An agent given a shell with the owner's rights can bypass the owner/agent separation; that setup is outside the security model.
+- No qualified hardware anti-rollback root: restoring an old copy of the state is detected only in simulation, which is why the production gateway refuses payments.
+- No independent security audit. **No real funds before an independent security audit adapted to the scope.**
+- No privacy guarantee is claimed.
 
-| Répertoire | Responsabilité |
-| --- | --- |
-| `packages/private-wallet` | CORE 1 : contrat d’adaptation et adaptateur simulé ; aucun portefeuille réel |
-| `packages/agent-payment-security` | CORE 2 : décision pure, registre durable, orchestration |
-| `packages/privacy-infrastructure` | CORE 3 : minimisation, condensats standards, restrictions des fichiers et événements fixes |
-| `packages/protocol` | Contrats TypeScript et validation stricte partagés |
-| `apps/local-gateway` | Transport local et commandes réservées au propriétaire |
-| `tests` | Tests du protocole, permissions, transport, concurrence et reprise |
+See [`SECURITY.md`](SECURITY.md) and [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
 
-## Documentation et revue
+## License
 
-- [Architecture et décisions](docs/ARCHITECTURE.md)
-- [Modèle de menaces et limites](docs/THREAT_MODEL.md)
-- [Audit V1 avec preuves au commit examiné](docs/V1_AUDIT.md)
-- [API locale et commandes du propriétaire](docs/LOCAL_API.md)
-- [Prochaine intégration Monero stagenet](docs/MONERO_STAGENET_PLAN.md)
-- [Confidentialité et périmètre réglementaire](docs/PRIVACY_AND_COMPLIANCE.md)
-- [Dépendances et vérifications](docs/DEPENDENCIES.md)
-- [Passation pour Claude Code](docs/CLAUDE_HANDOFF.md)
-- [État de livraison et publication GitHub](docs/DELIVERY.md)
-
-## Limites à connaître
-
-Ce prototype n’offre aucune garantie d’anonymat. Le journal SQLite et les permissions ne sont **pas chiffrés au repos** ; ils ne doivent contenir que des données fictives. Les permissions de fichiers ne protègent pas d’un logiciel capable d’agir sous le même compte OS, ni de root. Un modèle auquel on donne un terminal ayant ces droits peut contourner la séparation propriétaire/agent : cette configuration est exclue du modèle de sécurité.
-
-Les trois CORE sont séparés par des contrats, mais s’exécutent encore dans le même processus. Le futur signataire devra disposer d’une isolation effective et vérifier lui-même les autorisations. L’adaptateur Monero reste désactivé jusqu’à la revue indépendante. Aucune construction ZK spécifique, smart contract Monero, stablecoin natif ou intégration Zcash n’est incluse.
-
-La cible est un logiciel ouvert ; la licence de distribution reste à décider par les ayants droit. Le package est provisoirement `UNLICENSED`. Aucun code V1 n’a été copié. Aucun workflow de déploiement ou d’Actions payantes n’est activé.
-
-## Corrections de sécurité après audit indépendant
-
-Avant tout agent exécuteur, utiliser le [profil isolé](docs/ISOLATED_DEPLOYMENT.md). Un plafond global propriétaire est désormais obligatoire pour chaque agent ; les anciens jetons sont bloqués tant que ce plafond n’est pas défini. Voir [LOCAL_API.md](docs/LOCAL_API.md), [le plan de chiffrement](docs/LOCAL_ENCRYPTION_PLAN.md) et [la livraison des corrections](docs/SECURITY_FIX_DELIVERY.md). Le chiffrement n’est pas encore implémenté ; aucune intégration Monero n’est activée.
+No license has been chosen yet; all rights are reserved by the authors until one is added. Please open an issue if you would like to use or contribute to this code.

@@ -97,7 +97,7 @@ En cas d'écart :
    et avancer la même autorité externe. **Aucune commande `force`, reset ou ré-ancrage n'est livrée.**
 
 Même une base de nouveau cohérente ne débloque pas le gateway actuel : il reste sans fournisseur
-qualifié. La qualification du témoin et la contre-revue de Claude précèdent toute décision stagenet.
+qualifié. La qualification du témoin et une revue de sécurité indépendante précèdent toute décision stagenet.
 
 Sources primaires consultées le 9 novembre 2026 :
 [compteurs NV tpm2-tools](https://tpm2-tools.readthedocs.io/en/stable/man/tpm2_nvincrement.1/),

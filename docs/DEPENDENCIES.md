@@ -26,7 +26,7 @@ npm run demo
 npm audit --json
 ```
 
-Dans l’environnement de livraison, le cache npm a été placé sous `/workspace/work/.npm`, sans écriture dans le répertoire personnel.
+Dans l’environnement de livraison, le cache npm a été placé dans un répertoire de travail temporaire, sans écriture dans le répertoire personnel.
 
 Résultat : vérification TypeScript stricte réussie, **51 tests réussis**, démonstration HTTP locale `403 → 201 → 409`, et **0 vulnérabilité connue signalée par npm audit** dans le graphe verrouillé au moment du contrôle. `npm audit` ne vérifie pas la logique métier, Node/OpenSSL/SQLite ni les failles non référencées. Les mesures obtenues ne constituent pas une certification de sécurité.
 

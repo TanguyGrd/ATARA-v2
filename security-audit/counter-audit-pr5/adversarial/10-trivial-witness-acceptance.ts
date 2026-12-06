@@ -1,6 +1,6 @@
 // ADVERSARIAL POC — NOT part of the official test suite.
 //
-// Hypothesis: CA02_ROLLBACK_DESIGN.md and CA_FOUNDATION_DELIVERY.md are
+// Hypothesis: docs/CA02_ROLLBACK_DESIGN.md is
 // explicit and honest that no hardware/independent root of trust is
 // qualified, and that the shipped gateway blocks with
 // ROLLBACK_PROTECTION_UNAVAILABLE. That claim was verified for the two
@@ -24,7 +24,7 @@
 // discipline of whoever wires it in. This is not exploitable through the
 // shipped binaries today (they hardcode no witness at all), but it means
 // the *contract* gives no runtime assurance that a FUTURE witness wired in
-// by anyone — including Codex in a later PR — is actually non-rollbackable
+// by anyone in a later PR is actually non-rollbackable
 // rather than security theater satisfying CA-02 in name only.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';

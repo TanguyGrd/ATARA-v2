@@ -1,25 +1,23 @@
-# Audit indépendant ATARA V2 — index
+# Adversarial regression scripts
 
-Revue indépendante de la branche `dev/local-payment-foundation` (commit `3de0bca`), mandatée pour vérifier le travail de Codex avant toute intégration Monero. Ne modifie aucun fichier de production ; tout le contenu de ce dossier est additif.
+This folder contains proof-of-concept attack scripts written during internal, AI-assisted security reviews of the local payment core. They are **not** an independent security audit and must not be read as one.
 
-## Documents
+They are replayed by:
 
-- [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) — méthodologie, vérification des affirmations de Codex, constats classés par sévérité (SA-01 à SA-04), contrôles qui résistent à l'attaque.
-- [`THREAT_MODEL_REVIEW.md`](THREAT_MODEL_REVIEW.md) — complément au modèle de menaces de Codex.
-- [`PRIVACY_REVIEW.md`](PRIVACY_REVIEW.md) — ce que le registre révèle réellement, démontré par lecture directe du fichier.
-- [`CODEX_FIX_REQUESTS.md`](CODEX_FIX_REQUESTS.md) — demandes de correction priorisées avec critères de validation.
-- [`MONERO_INTEGRATION_REVIEW.md`](MONERO_INTEGRATION_REVIEW.md) — recommandations pour la prochaine étape stagenet.
-- [`adversarial/`](adversarial/) — 5 scripts de preuve de concept, exécutés réellement (pas seulement écrits), résultats consignés dans `SECURITY_AUDIT.md`.
+```sh
+npm run test:adversarial
+```
 
-## Verdict
-
-**GO SOUS CONDITIONS.**
-
-Le socle déterministe (validation, plafonds, anti-rejeu, révocations) est solide et tient sous attaque adversariale réelle, y compris une concurrence inter-processus plus dure que la suite de tests existante (25 processus sur une requête identique, `adversarial/02-*.ts`). Codex a documenté honnêtement la plupart de ses propres limites avant même cet audit.
-
-Deux conditions bloquantes avant tout raccordement, même à un stagenet isolé sans valeur réelle :
-
-1. **SA-01 (critique)** — la confirmation humaine n'a aucune frontière technique face à un agent colocalisé avec l'outillage propriétaire ; démontré de bout en bout, pas théorique.
-2. **SA-02 (élevée)** — aucun plafond agrégé par agent ; l'exposition réelle est la somme de toutes les permissions actives, sans visibilité pour le propriétaire.
-
-Voir `CODEX_FIX_REQUESTS.md` pour les corrections demandées et leurs critères de validation vérifiables.
+| Script | What it checks |
+| --- | --- |
+| `adversarial/01-self-approval-bypass.ts` | Negative control: an agent running under the owner's OS account with owner tooling can self-approve. This configuration is outside the security model. |
+| `adversarial/02-cross-process-duplicate-race.ts` | Identical-request race across processes: one reservation, the rest rejected as duplicates. |
+| `adversarial/03-multi-policy-aggregate-overspend.ts` | Per-agent ceiling holds across several permissions. |
+| `adversarial/04-double-approve-robustness.ts` | Duplicate approval returns a clean error. |
+| `adversarial/05-privacy-raw-storage-dump.ts` | Expected residual: the SQLite store is still plaintext. |
+| `counter-audit-pr3/adversarial/06-…` | Shared recipient ceiling across distinct agents. |
+| `counter-audit-pr3/adversarial/07-…` | Backup/restore of the ledger is detected as financial-state divergence (simulation witness only). |
+| `counter-audit-pr3/adversarial/08-…` | Owner routes are not reachable over HTTP. |
+| `counter-audit-pr3/adversarial/09-…` | Concurrent approvals: one success, the rest rejected. |
+| `counter-audit-pr5/adversarial/10-…` | Production rejects a no-op rollback witness. |
+| `counter-audit-pr5/adversarial/11-…` | Wallet-level ceiling still holds when recipients are misattributed. |

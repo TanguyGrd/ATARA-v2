@@ -9,7 +9,7 @@ Tous les rapports précédents, les PoC 01 à 11 et les corrections CA-01 resten
 La lecture native TBS a réellement été exécutée sur le poste Windows, via `Tbsi_GetDeviceInfo`,
 `Tbsi_Context_Create` et une sonde dont l'unique commande autorisée est `TPM2_GetCapability` (0x17A),
 sans session d'autorisation. Ni données NV, ni clés, ni PCR, ni identifiant d'endossement n'ont été lus.
-Le résultat public expurgé est conservé dans [evidence/tpm-readonly-observed.json](evidence/tpm-readonly-observed.json).
+Le relevé brut de ce diagnostic n’est pas publié dans ce dépôt.
 
 | Chemin | Observation réelle | Conclusion permise |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ lecture est le seul outil matériel opérationnel de cette mission. Étapes à r
    approximation variable, pas une garantie d'endurance ou de débit. Ne pas attribuer à ce PC le
    chiffre historique de « cinq secondes » cité dans certains travaux.
 6. **Qualification indépendante** : rapport d'essais, identité et capacités effectivement vérifiées,
-   version du fournisseur, menaces couvertes et récupération. Revue Claude puis décision propriétaire
+   version du fournisseur, menaces couvertes et récupération. Revue indépendante puis décision propriétaire
    distincte. Tout échec/identité différente maintient le blocage ; pas de reset/repli en logiciel.
 
 La protection doit survivre à une restauration de la base ET de son témoin logiciel. La suppression,

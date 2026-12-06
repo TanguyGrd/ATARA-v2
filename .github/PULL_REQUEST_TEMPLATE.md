@@ -5,4 +5,4 @@ Décrire le problème et le comportement obtenu, puis les preuves de validation.
 - [ ] Ancien dépôt, Render et production inchangés.
 - [ ] `npm run check` réussi et limites nouvelles documentées.
 
-Revue indépendante : voir `docs/CLAUDE_HANDOFF.md`. Garder la première PR en brouillon.
+Toute modification des contrôles financiers nécessite une revue de sécurité avant fusion.

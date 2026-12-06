@@ -50,7 +50,7 @@ Revue indépendante des autorisations, du journal, de l’administration et des 
 
 ## Révision après SA-01 à SA-04
 
-Le profil conteneur impose la séparation agent/propriétaire ; le PoC 01 exécuté sans cette séparation reste un contrôle négatif exploitable. Les limites globales par agent sont obligatoires et transactionnelles : elles incluent toutes les permissions et tous les états, sans libération sur révocation ou expiration. Le plafond portefeuille partagé et le plafond destinataire canonique sont désormais appliqués. Les rapports de première livraison décrivent leur snapshot historique ; voir [SECURITY_FIX_DELIVERY.md](SECURITY_FIX_DELIVERY.md) pour cette correction.
+Le profil conteneur impose la séparation agent/propriétaire ; le PoC 01 exécuté sans cette séparation reste un contrôle négatif exploitable. Les limites globales par agent sont obligatoires et transactionnelles : elles incluent toutes les permissions et tous les états, sans libération sur révocation ou expiration. Le plafond portefeuille partagé et le plafond destinataire canonique sont désormais appliqués.
 
 ## CA-02 : politique effective de blocage
 

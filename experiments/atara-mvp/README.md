@@ -2,15 +2,14 @@
 
 **STATUT : MVP de démonstration locale, sans fonds réels.** Le parcours humain → agent IA fonctionne via une API REST locale et des opérations **simulées**, pas encore via la blockchain.
 
-**PR wallet externe :** https://github.com/TanguyGrd/ATARA-v2/pull/12 (basée sur la PR #11)  
-**Expérience MetaMask distincte :** ../phase0-base-sepolia/ et PR #10.
+**Expérience MetaMask distincte :** [../phase0-base-sepolia/](../phase0-base-sepolia/).
 
 ## Démarrer en local sur Windows
 
-Prérequis : **Node.js 22+**, Git, accès au dépôt privé.
+Prérequis : **Node.js 22+**, Git.
 
 ```powershell
-git clone --branch feature/atara-wallet-agnostic-siwe-20261126 https://github.com/TanguyGrd/ATARA-v2.git
+git clone https://github.com/TanguyGrd/ATARA-v2.git
 cd ATARA-v2\experiments\atara-mvp
 npm install
 npm run check

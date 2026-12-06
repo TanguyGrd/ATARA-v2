@@ -33,6 +33,6 @@ Avant toute donnée réelle, choisir un stockage chiffré éprouvé, un coffre O
 
 ## Critère de passage
 
-Claude Code examine indépendamment le socle et ses limites, les constats bloquants sont corrigés, puis une décision de revue autorise explicitement le raccordement d’un environnement **stagenet isolé**. L’étape suivante commence par des doubles RPC et des tests négatifs ; elle ne nécessite ni fonds réels ni infrastructure payante. Le mainnet reste hors périmètre.
+Une revue de sécurité indépendante examine le socle et ses limites, les constats bloquants sont corrigés, puis une décision de revue autorise explicitement le raccordement d’un environnement **stagenet isolé**. L’étape suivante commence par des doubles RPC et des tests négatifs ; elle ne nécessite ni fonds réels ni infrastructure payante. Le mainnet reste hors périmètre.
 
 Les éventuels besoins ZK supplémentaires devront avoir un objectif mesurable et une bibliothèque auditée identifiée ; aucun circuit, protocole maison ou promesse d’anonymat n’est nécessaire pour cette étape. Zcash, stablecoins natifs et smart contracts Monero ne font pas partie de cette architecture initiale.

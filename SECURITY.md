@@ -10,7 +10,7 @@ Un résultat `unknown` ou `reserved` après un arrêt interdit tout nouvel essai
 
 Pour la revue, transmettre les constats dans un canal privé convenu avec le propriétaire du dépôt. Ne pas publier de secret ni de détail exploitable dans une issue publique. Aucun canal de signalement officiel V2 n’a encore été désigné.
 
-Voir [le modèle de menaces](docs/THREAT_MODEL.md) et [la passation](docs/CLAUDE_HANDOFF.md) avant toute intégration stagenet.
+Voir [le modèle de menaces](docs/THREAT_MODEL.md) avant toute intégration stagenet.
 
 ## Après le contre-audit CA-01/CA-02
 
