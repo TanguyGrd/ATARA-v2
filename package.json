@@ -1,0 +1,21 @@
+{
+  "name": "atara-v2",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": { "node": ">=24.22.1 <25" },
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test",
+    "demo": "node scripts/demo.ts",
+    "example": "node scripts/prepare-example.ts",
+    "admin": "node apps/local-gateway/src/admin.ts",
+    "start": "node apps/local-gateway/src/main.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}
