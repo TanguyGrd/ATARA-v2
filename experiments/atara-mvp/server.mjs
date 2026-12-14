@@ -9,9 +9,10 @@
  */
 import { createServer } from "node:http";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
-import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dirname, resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { openLabStore } from "./state-store.mjs";
 import { createWalletChallenges } from "./wallet-auth.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -40,7 +41,17 @@ function units(input, label = "montant") {
   const parts = value.split(".");
   const amount = BigInt(parts[0]) * 1_000_000n + BigInt((parts[1] ?? "").padEnd(6, "0"));
   if (amount < 1n || amount > MAX_USDC) throw problem(400, "invalid_amount", label + " hors limites.");
-  return Number(amount);
+  return Number(amount); // JSON v1 stores integer micro-units bounded by MAX_USDC.
+}
+function totals(requests, agentId) {
+  let spent = 0n;
+  let reserved = 0n;
+  for (const r of requests) {
+    if (agentId !== undefined && r.agentId !== agentId) continue;
+    if (r.status === "accepted") spent += BigInt(r.amountUnits);
+    if (r.status === "pending") reserved += BigInt(r.amountUnits);
+  }
+  return { spent, reserved };
 }
 function format(amountUnits) {
   const u = BigInt(amountUnits ?? 0);
@@ -81,10 +92,7 @@ function send(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 function compactAgent(agent, requests) {
-  const spent = requests.filter(r => r.agentId === agent.id && r.status === "accepted")
-    .reduce((sum, r) => sum + r.amountUnits, 0);
-  const reserved = requests.filter(r => r.agentId === agent.id && r.status === "pending")
-    .reduce((sum, r) => sum + r.amountUnits, 0);
+  const { spent, reserved } = totals(requests, agent.id);
   return {
     id: agent.id,
     name: agent.name,
@@ -92,7 +100,7 @@ function compactAgent(agent, requests) {
     budget: format(agent.budgetUnits),
     spent: format(spent),
     pending: format(reserved),
-    available: format(agent.budgetUnits - spent - reserved),
+    available: format(BigInt(agent.budgetUnits) - spent - reserved),
     perPayment: format(agent.perPaymentUnits),
     approvalAbove: agent.approvalAboveUnits === null ? null : format(agent.approvalAboveUnits),
     expiresAt: agent.expiresAt,
@@ -111,7 +119,6 @@ function compactRequest(r) {
     simulated: true, transactionHash: null, enforcedBy: "ATARA_DEMO_SERVER",
   };
 }
-const emptyState = () => ({ version: 1, agents: [], requests: [] });
 
 export async function createMvpApp({
   dataFile = join(ROOT, ".data", "state.json"),
@@ -121,54 +128,26 @@ export async function createMvpApp({
     throw new Error("ATARA_ADMIN_CODE must contain at least 16 characters");
   }
   dataFile = resolve(dataFile);
-  let state = emptyState();
-  try {
-    state = JSON.parse(await readFile(dataFile, "utf8"));
-    if (state.version !== 1 || !Array.isArray(state.agents) || !Array.isArray(state.requests)) {
-      throw new Error("Incompatible or corrupted persistence format");
-    }
-  } catch (err) {
-    if (err.code !== "ENOENT") throw err;
-  }
+  const store = await openLabStore(dataFile);
+  const { writeTransaction } = store;
   const sessions = new Map();
   const walletChallenges = createWalletChallenges();
   const loginAttempts = new Map();
-  let queue = Promise.resolve();
-
-  async function save() {
-    await mkdir(dirname(dataFile), { recursive: true });
-    const temporary = dataFile + "." + uuid() + ".tmp";
-    await writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
-    await rename(temporary, dataFile);
-  }
-  async function writeTransaction(fn) {
-    const previous = queue;
-    let unlock;
-    queue = new Promise(resolve => { unlock = resolve; });
-    await previous;
-    try {
-      const result = fn(state);
-      await save();
-      return result;
-    } finally {
-      unlock();
-    }
-  }
   function requireOwner(req) {
     const token = authToken(req);
     if (!token) throw problem(401, "owner_auth", "Session propriétaire requise.");
     const session = sessions.get(hash(token));
-    if (!session || session.expiresAt < Date.now()) throw problem(401, "owner_auth", "Session expirée.");
+    if (!session || session.expiresAt <= Date.now()) throw problem(401, "owner_auth", "Session expirée.");
     return session;
   }
   // Legacy local demo agents (created before wallet login) are never made visible
   // to arbitrary newly connected wallets.
   function agentOwner(agent) { return agent.ownerId ?? "local:demo"; }
-  function requireAgent(req) {
+  function requireAgent(req, db = store.state) {
     const token = authToken(req);
     if (!token) throw problem(401, "agent_auth", "Jeton d'agent requis.");
     const tokenHash = hash(token);
-    const agent = state.agents.find(a => a.tokenHash === tokenHash);
+    const agent = db.agents.find(a => a.tokenHash === tokenHash);
     if (!agent) throw problem(401, "agent_auth", "Jeton d'agent invalide.");
     if (agent.revokedAt || Date.parse(agent.expiresAt) <= Date.now()) {
       throw problem(401, "agent_revoked_or_expired", "Jeton d'agent révoqué ou expiré.");
@@ -250,6 +229,7 @@ export async function createMvpApp({
       }
       if (path === "/api/dashboard" && method === "GET") {
         const owner = requireOwner(req);
+        const { state } = store;
         const visibleAgents = state.agents.filter(a => agentOwner(a) === owner.ownerId);
         const agentIds = new Set(visibleAgents.map(a => a.id));
         const visibleRequests = state.requests.filter(r => agentIds.has(r.agentId));
@@ -262,8 +242,7 @@ export async function createMvpApp({
             totalAgents: agents.length,
             activeAgents: agents.filter(a => a.status === "active").length,
             pending: visibleRequests.filter(r => r.status === "pending").length,
-            spent: format(visibleRequests.filter(r => r.status === "accepted")
-              .reduce((sum, r) => sum + r.amountUnits, 0)),
+            spent: format(totals(visibleRequests).spent),
           },
         });
       }
@@ -293,17 +272,22 @@ export async function createMvpApp({
           approvalAboveUnits, expiresAt: end.toISOString(), createdAt: iso(),
           revokedAt: null, tokenHash: hash(agentToken), ownerId: owner.ownerId,
         };
-        await writeTransaction(db => { db.agents.push(agent); });
+        await writeTransaction(db => {
+          requireOwner(req);
+          if (end.getTime() <= Date.now()) throw problem(400, "expiry", "Autorisation expirée.");
+          db.agents.push(agent);
+        });
         return send(res, 201, {
-          agent: compactAgent(agent, state.requests),
+          agent: compactAgent(agent, store.state.requests),
           agentToken,
           notice: "Secret affiché une fois. Seul un agent ayant ce jeton peut demander des paiements simulés.",
         });
       }
       const revoke = /^\/api\/agents\/([a-f0-9]{32})\/revoke$/.exec(path);
       if (revoke && method === "POST") {
-        const owner = requireOwner(req);
+        requireOwner(req);
         const result = await writeTransaction(db => {
+          const owner = requireOwner(req);
           const agent = db.agents.find(a => a.id === revoke[1] && agentOwner(a) === owner.ownerId);
           if (!agent) throw problem(404, "not_found", "Agent introuvable.");
           if (!agent.revokedAt) agent.revokedAt = iso();
@@ -320,8 +304,9 @@ export async function createMvpApp({
       }
       const decision = /^\/api\/requests\/([a-f0-9]{32})\/(approve|reject)$/.exec(path);
       if (decision && method === "POST") {
-        const owner = requireOwner(req);
+        requireOwner(req);
         const result = await writeTransaction(db => {
+          const owner = requireOwner(req);
           const request = db.requests.find(r => r.id === decision[1] && db.agents.some(a => a.id === r.agentId && agentOwner(a) === owner.ownerId));
           if (!request) throw problem(404, "not_found", "Demande introuvable.");
           if (request.status !== "pending") throw problem(409, "already_decided", "Demande déjà décidée.");
@@ -332,9 +317,9 @@ export async function createMvpApp({
             request.status = "rejected";
             request.reason = expired ? "revoked_or_expired" : "human_rejected";
           } else {
-            const committed = db.requests.filter(r => r.agentId === agent.id && r.status === "accepted")
-              .reduce((sum, r) => sum + r.amountUnits, 0);
-            if (committed + request.amountUnits > agent.budgetUnits) {
+            const { spent, reserved } = totals(db.requests, agent.id);
+            // The pending amount is already included in reserved.
+            if (spent + reserved > BigInt(agent.budgetUnits)) {
               request.status = "rejected"; request.reason = "budget_exceeded";
             } else {
               request.status = "accepted"; request.reason = "human_approved";
@@ -346,7 +331,7 @@ export async function createMvpApp({
       }
       if (path === "/v1/permissions" && method === "GET") {
         const agent = requireAgent(req);
-        const compact = compactAgent(agent, state.requests);
+        const compact = compactAgent(agent, store.state.requests);
         return send(res, 200, {
           agentId: agent.id, budget: compact.budget, available: compact.available,
           recipient: compact.recipient, perPayment: compact.perPayment, expiresAt: compact.expiresAt,
@@ -354,7 +339,7 @@ export async function createMvpApp({
         });
       }
       if (path === "/v1/payments" && method === "POST") {
-        const agent = requireAgent(req);
+        requireAgent(req);
         const body = await jsonBody(req);
         const idempotencyKey = String(body.idempotencyKey ?? "").trim();
         if (!/^[A-Za-z0-9_-]{8,80}$/.test(idempotencyKey)) {
@@ -365,6 +350,8 @@ export async function createMvpApp({
         const amountUnits = units(body.amount);
         const fingerprint = hash(recipient + ":" + amountUnits);
         const result = await writeTransaction(db => {
+          // Body parsing and earlier writers may have outlived this permission.
+          const agent = requireAgent(req, db);
           const previous = db.requests.find(r => r.agentId === agent.id && r.idempotencyKey === idempotencyKey);
           if (previous) {
             if (previous.fingerprint !== fingerprint) throw problem(409, "idempotency_conflict", "Clé réutilisée avec des paramètres différents.");
@@ -374,15 +361,10 @@ export async function createMvpApp({
           const r = { id: uuid(), agentId: agent.id, recipient, amountUnits,
             fingerprint, idempotencyKey, createdAt: date, decidedAt: null,
             status: "accepted", reason: null };
-          const committed = db.requests.filter(x => x.agentId === agent.id && x.status === "accepted")
-            .reduce((sum, x) => sum + x.amountUnits, 0);
-          const pending = db.requests.filter(x => x.agentId === agent.id && x.status === "pending")
-            .reduce((sum, x) => sum + x.amountUnits, 0);
-          if (agent.revokedAt) { r.status = "rejected"; r.reason = "agent_revoked"; }
-          else if (Date.parse(agent.expiresAt) <= Date.now()) { r.status = "rejected"; r.reason = "expired"; }
-          else if (recipient !== agent.recipient) { r.status = "rejected"; r.reason = "recipient_not_allowed"; }
+          const { spent, reserved } = totals(db.requests, agent.id);
+          if (recipient !== agent.recipient) { r.status = "rejected"; r.reason = "recipient_not_allowed"; }
           else if (amountUnits > agent.perPaymentUnits) { r.status = "rejected"; r.reason = "per_payment_exceeded"; }
-          else if (committed + pending + amountUnits > agent.budgetUnits) { r.status = "rejected"; r.reason = "budget_exceeded"; }
+          else if (spent + reserved + BigInt(amountUnits) > BigInt(agent.budgetUnits)) { r.status = "rejected"; r.reason = "budget_exceeded"; }
           else if (agent.approvalAboveUnits !== null && amountUnits > agent.approvalAboveUnits) {
             r.status = "pending"; r.reason = "human_approval_required";
           }
@@ -397,7 +379,10 @@ export async function createMvpApp({
         const filename = path === "/" ? "index.html" : path.slice(1);
         const mime = filename.endsWith(".js") ? "text/javascript" : filename.endsWith(".css")
           ? "text/css" : "text/html";
-        const file = await readFile(join(STATIC, filename));
+        const file = await readFile(join(STATIC, filename)).catch(error => {
+          if (error.code === "ENOENT") throw problem(404, "not_found", "Fichier introuvable.");
+          throw error;
+        });
         res.writeHead(200, {
           "Content-Type": mime + "; charset=utf-8",
           "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -410,12 +395,11 @@ export async function createMvpApp({
       }
       throw problem(404, "not_found", "Route introuvable.");
     } catch (error) {
-      if (error.code === "ENOENT") return send(res, 404, { error: "not_found" });
-      if (!error.status) console.error("[ATARA Lab] Internal error:", error);
-      return send(res, error.status ?? 500, {
-        error: error.code ?? "server_error",
-        message: error.status ? error.message : "Erreur interne.",
-      });
+      if (!error.status) {
+        console.error("[ATARA Lab] Internal request failure");
+        return send(res, 500, { error: "server_error", message: "Erreur interne." });
+      }
+      return send(res, error.status, { error: error.code, message: error.message });
     }
   });
   return { server, adminCode, dataFile };
@@ -427,7 +411,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     throw new Error("Refusing public bind without ATARA_ALLOW_NONLOCAL=true. This app is a DEMO, not production.");
   }
   const port = Number(process.env.PORT ?? 4173);
-  const app = await createMvpApp();
+  const app = await createMvpApp({ dataFile: process.env.ATARA_DATA_FILE });
   app.server.listen(port, host, () => {
     console.log("ATARA Lab — SIMULATION ONLY — http://" + host + ":" + port);
     if (!process.env.ATARA_ADMIN_CODE) {
