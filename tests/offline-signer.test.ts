@@ -9,13 +9,14 @@ import { FakeMoneroWalletRpcAdapter } from '../experiments/offline-monero/adapte
 import { FreshnessClient, enrollFreshness, startFreshnessService } from '../experiments/offline-monero/freshness/index.ts';
 import { OfflineSigner, SIGNER_SCHEMA, makeGrant, makeOwnerApproval, verifyProof } from '../experiments/offline-monero/signer.ts';
 import type { OfflineGrant } from '../experiments/offline-monero/signer.ts';
+import { installSignerLimits } from '../experiments/offline-monero/signer-limits.ts';
 import { policy, payment, NOW } from './support/fixtures.ts';
 
 const code=(expected:string)=>(error:unknown)=>error instanceof Error && error.message===expected;
 function pair() {const p=generateKeyPairSync('ed25519');return {privateKey:p.privateKey.export({type:'pkcs8',format:'pem'}).toString(),publicKey:p.publicKey.export({type:'spki',format:'pem'}).toString()};}
 const socket=(dir:string,label:string)=>process.platform==='win32'?`\\\\.\\pipe\\atara-signer-${label}-${randomUUID()}`:join(dir,`${label}.sock`);
 
-async function fixture(options:{human?:boolean;total?:string}={}) {
+async function fixture(options:{human?:boolean;total?:string;wallet?:string}={}) {
   const dir=mkdtempSync(join(tmpdir(),'atara-signer-'));
   const owner=pair(),proof=pair(),gatewayKey=randomBytes(32),freshnessKey=randomBytes(32),signerKey=randomBytes(32);
   const gatewayCheckpoint={walletId:'gateway-wallet-test-0001',sequence:'0',digest:'0'.repeat(64)};
@@ -30,6 +31,11 @@ async function fixture(options:{human?:boolean;total?:string}={}) {
   const domain=new GuardedDomain(signerDirectory,[],signerClient);
   const configuredPolicy=policy({humanApprovalAboveAtomic:options.human?'0':'1000',...(options.total?{maxTotalAtomic:options.total,maxDailyAtomic:options.total}:{})});
   domain.db.prepare('INSERT INTO ownerpolicies(id,document,revoked) VALUES(?,?,0)').run(configuredPolicy.id,JSON.stringify(configuredPolicy));
+  installSignerLimits(domain.db, {
+    wallet: options.wallet ?? '10000',
+    agents: [{ id: configuredPolicy.agentId, limit: '10000' }],
+    recipients: [{ id: 'recipient-test', limit: '10000', aliases: configuredPolicy.recipients }],
+  });
   enrollFreshness({databasePath:signerDb,key:signerKey,initial:domain.snapshot()});
   const signerService=await startFreshnessService({databasePath:signerDb,socketPath:signerPath,key:signerKey});
   const clock={now:NOW};
@@ -103,6 +109,20 @@ test('concurrent signing serializes one-shot usage and enforces independent cumu
     assert(outcomes.filter(o=>o.status==='rejected').every(o=>o.reason.message==='SIGNER_INTENT_ALREADY_USED'));
     await assert.rejects(f.signer.sign(f.grant()),code('TOTAL_LIMIT'));
     assert.equal(f.domain.db.prepare('SELECT COUNT(*) AS n FROM used').get()?.n,1);
+  }finally{await f.close();}
+});
+
+test('independent authorities enforce a shared signer wallet even with two valid owner approvals',async()=>{
+  const f=await fixture({human:true,wallet:'1399'});
+  try {
+    const other=policy({id:'policy-other',humanApprovalAboveAtomic:'0'});
+    await f.domain.run(()=>f.domain.db.prepare('INSERT INTO ownerpolicies(id,document) VALUES(?,?)').run(other.id,JSON.stringify(other)));
+    const prepared=f.adapter.prepare(payment({policyId:other.id}));
+    const approved=makeGrant(prepared,f.gatewayCheckpoint,makeOwnerApproval(prepared,f.owner.privateKey),f.gatewayKey,NOW);
+    await f.signer.sign(f.grant());
+    await assert.rejects(f.signer.sign(approved),code('WALLET_TOTAL_LIMIT'));
+    assert.equal(f.domain.db.prepare('SELECT COUNT(*) AS n FROM used').get()?.n,1);
+    await f.domain.verify();
   }finally{await f.close();}
 });
 

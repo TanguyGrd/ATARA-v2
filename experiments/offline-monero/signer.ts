@@ -9,6 +9,7 @@ import type { PreparedTransfer } from './adapter/index.ts';
 import { assertPrepared } from './adapter/index.ts';
 import type { GuardedDomain } from './domain.ts';
 import type { FreshnessClient } from './freshness/index.ts';
+import { consumeSignerBudget } from './signer-limits.ts';
 
 export const SIGNER_SCHEMA = `
   CREATE TABLE ownerpolicies(id TEXT PRIMARY KEY,document TEXT NOT NULL,revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))) STRICT;
@@ -115,7 +116,7 @@ export class OfflineSigner {
         approved=true;
       }
       authorize(p,policy,{now,revoked:stored.revoked!==0,approved,spentTotal,spentDay});
-      this.#domain.db.prepare('INSERT INTO used VALUES(?,?,?,?,?,?,?)').run(p.requestId,p.paymentId,p.nonce,g.prepared.intentDigest,(BigInt(p.amountAtomic)+BigInt(p.maxFeeAtomic)).toString(),p.policyId,now);
+      consumeSignerBudget(this.#domain.db,p,g.prepared.intentDigest,now);
     });
     // The one-shot consumption and independent CAS must both finish first.
     // Failure afterwards leaves it consumed; no automatic re-signing/retry.
