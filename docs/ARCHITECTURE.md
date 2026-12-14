@@ -14,6 +14,20 @@ La cible est une infrastructure de paiement privé non custodiale. La livraison 
 
 Flux actuel : client agent → API sur socket Unix → authentification → validation stricte → transaction SQLite avec décision déterministe et réservation → adaptateur simulé → résultat durable. L’administration propriétaire emprunte une CLI distincte ; il n’existe aucune route de création de permissions ou de confirmation humaine.
 
+## Décision de persistance du Lab web
+
+Le [Lab](../experiments/atara-mvp/README.md) est une simulation distincte du registre SQLite.
+Son [stockage](../experiments/atara-mvp/state-store.mjs) conserve le format JSON v1.
+Chaque écriture attend la précédente et travaille sur une copie de la dernière version validée.
+Le serveur revérifie les droits dans la file. Il publie la copie en mémoire seulement après
+remplacement du fichier par renommage dans le même répertoire. Une exception abandonne la copie.
+Les lectures n’attendent pas une écriture et voient la dernière version publiée.
+
+Les cumuls utilisent des micro-unités entières avec `BigInt`. Chaque montant stocké en JSON est
+borné à 10 milliards de micro-unités. Dans le Lab, une demande en attente réserve déjà le montant.
+Son approbation le déplace vers le cumul accepté sans le compter deux fois. Dans le Core, la
+[réservation](CA01_SHARED_LIMITS.md) intervient lors de la demande d’exécution.
+
 ## CORE 1 — Private Wallet
 
 `PaymentAdapter` définit le contrat. `MockPaymentAdapter` accepte uniquement le protocole `monero-stagenet` et des destinataires `mock:`. Il renvoie `mock:<requestId>`, jamais un hash de transaction présenté comme réel. Le service refuse tout autre type d’adaptateur.

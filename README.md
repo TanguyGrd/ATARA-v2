@@ -1,5 +1,7 @@
 # ATARA
 
+[Development status, product decisions and roadmap (FR)](docs/DEVELOPMENT_STATUS.md)
+
 **A financial trust layer for AI agents and the people who own the money.**
 
 ATARA lets a person delegate *limited* spending power to an AI agent or an application without handing over their keys or unlimited access to their funds. The owner sets the rules; the infrastructure enforces them, not a prompt.

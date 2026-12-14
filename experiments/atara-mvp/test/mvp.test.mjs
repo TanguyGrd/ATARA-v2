@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMvpApp } from "../server.mjs";
@@ -163,4 +165,137 @@ test("Input validation, expiry, CSP, and no blockchain writes", async t => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-security-policy"), /script-src 'self'/);
   assert.equal((await request(srv.base, "/healthz")).body.blockchain, false);
+});
+
+async function localLab(t) {
+  const dir = await mkdtemp(join(tmpdir(), "atara-lab-commit-"));
+  const file = join(dir, "state.json");
+  const srv = await start(file);
+  t.after(async () => {
+    await srv.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const owner = await ownerSession(srv.base);
+  const dashboard = async () => (await request(srv.base, "/api/dashboard", { token: owner })).body;
+  return { ...srv, owner, dashboard, dir, file };
+}
+
+test("A failed first save cannot publish an agent or leak a temporary file", async t => {
+  const { dir, file, base, owner, dashboard } = await localLab(t);
+  await mkdir(file); // A file cannot replace a directory, even with elevated access.
+  const failed = await createAgent(base, owner, "Uncommitted");
+  assert.equal(failed.status, 500);
+  assert.equal((await dashboard()).agents.length, 0);
+  assert.equal(failed.body.error, "server_error");
+  assert.deepEqual(await readdir(dir), ["state.json"]);
+  await rmdir(file);
+  assert.equal((await createAgent(base, owner, "Committed")).status, 201);
+  const disk = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual(disk.agents.map(a => a.name), ["Committed"]);
+});
+
+test("Failed payments, decisions and revocations preserve the last committed budget across restart", async t => {
+  const { base, owner, dashboard, dir, file, close } = await localLab(t);
+  const created = await createAgent(base, owner, "Budget", { budget: "4" });
+  const { agentToken, agent } = created.body;
+  const post = path => request(base, path, { method: "POST", token: owner });
+  async function failSave(action) {
+    const before = await dashboard();
+    await rename(file, file + ".backup");
+    await mkdir(file);
+    try {
+      assert.equal((await action()).status, 500);
+      assert.deepEqual(await dashboard(), before);
+      assert.equal((await request(base, "/v1/permissions", { token: agentToken })).body.available,
+        before.agents[0].available);
+      assert.deepEqual((await readdir(dir)).sort(), ["state.json", "state.json.backup"]);
+    } finally {
+      await rmdir(file);
+      await rename(file + ".backup", file);
+    }
+  }
+
+  await failSave(() => payment(base, agentToken, "failed-auto", "1"));
+  const reserve = () => payment(base, agentToken, "reserve-once", "3.999999");
+  await failSave(reserve);
+  const [first, replay] = await Promise.all([reserve(), reserve()]);
+  assert.equal(first.status, 202);
+  assert.equal(first.body.request.id, replay.body.request.id);
+  const path = "/api/requests/" + first.body.request.id;
+  await failSave(() => post(path + "/approve"));
+  await failSave(() => post(path + "/reject"));
+  await failSave(() => post("/api/agents/" + agent.id + "/revoke"));
+  assert.equal((await post(path + "/approve")).body.request.status, "accepted");
+  assert.equal((await payment(base, agentToken, "reserve-once", "1")).status, 409);
+  const last = await payment(base, agentToken, "last-unit", "0.000001");
+  assert.equal(last.status, 200);
+  assert.equal(last.body.request.transactionHash, null);
+  const final = await dashboard();
+  assert.equal(final.requests.length, 2);
+  assert.equal(final.agents[0].spent, "4");
+  assert.equal(final.agents[0].available, "0");
+  await close();
+  const restarted = await start(file);
+  t.after(restarted.close);
+  const token = await ownerSession(restarted.base);
+  assert.deepEqual((await request(restarted.base, "/api/dashboard", { token })).body, final);
+  assert.equal((await payment(restarted.base, agentToken, "last-unit", "0.000001")).body.request.id,
+    last.body.request.id);
+});
+
+test("Concurrent approvals consume each reservation once down to the last micro-unit", async t => {
+  const { base, owner, dashboard } = await localLab(t);
+  const { agentToken } = (await createAgent(base, owner, "Exact", { budget: "5" })).body;
+  const pending = await Promise.all([
+    payment(base, agentToken, "first-hold", "2.000001"),
+    payment(base, agentToken, "second-hold", "2.999999"),
+  ]);
+  assert.deepEqual(pending.map(r => r.status), [202, 202]);
+  assert.equal((await dashboard()).agents[0].pending, "5");
+  const excess = await payment(base, agentToken, "over-limit", "0.000001");
+  assert.equal(excess.body.request.reason, "budget_exceeded");
+  const approve = r => request(base, "/api/requests/" + r.body.request.id + "/approve",
+    { method: "POST", token: owner });
+  const decisions = await Promise.all([approve(pending[0]), approve(pending[1]), approve(pending[0])]);
+  assert.deepEqual(decisions.map(r => r.status).sort(), [200, 200, 409]);
+  const final = await dashboard();
+  assert.equal(final.summary.spent, "5");
+  assert.equal(final.agents[0].pending, "0");
+  assert.equal(final.agents[0].available, "0");
+});
+
+test("A payment still reading its body must honor a completed revocation", async t => {
+  const { app, base, owner, dashboard } = await localLab(t);
+  const { agentToken, agent } = (await createAgent(base, owner, "Revoke")).body;
+  const arrived = once(app.server, "request");
+  const req = httpRequest(base + "/v1/payments", {
+    method: "POST", headers: { Authorization: "Bearer " + agentToken, "Content-Type": "application/json" },
+  });
+  t.after(() => req.destroy());
+  const response = once(req, "response");
+  req.write("{");
+  await arrived;
+  const revoke = await request(base, "/api/agents/" + agent.id + "/revoke", { method: "POST", token: owner });
+  assert.equal(revoke.status, 200);
+  req.end(JSON.stringify({ recipient, amount: "1", idempotencyKey: "in-flight" }).slice(1));
+  const [res] = await response;
+  res.resume();
+  assert.equal(res.statusCode, 401);
+  assert.equal((await dashboard()).requests.length, 0);
+});
+
+test("Expiry invalidates an agent and prevents approval of its pending payment", async t => {
+  const { base, owner, dashboard } = await localLab(t);
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const created = await createAgent(base, owner, "Expiring", { expiresAt: new Date(now + 1000).toISOString() });
+  const pending = await payment(base, created.body.agentToken, "needs-owner", "3");
+  assert.equal(pending.status, 202);
+  t.mock.timers.tick(1000);
+  assert.equal((await payment(base, created.body.agentToken, "needs-owner", "3")).status, 401);
+  const result = await request(base, "/api/requests/" + pending.body.request.id + "/approve",
+    { method: "POST", token: owner });
+  assert.equal(result.body.request.status, "rejected");
+  assert.equal(result.body.request.reason, "revoked_or_expired");
+  assert.equal((await dashboard()).summary.spent, "0");
 });

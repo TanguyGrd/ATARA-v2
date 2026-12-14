@@ -97,7 +97,14 @@ Node 22 / server.mjs
   └── .data/state.json (fichier local, mono-processus)
 ```
 
-**Ne confondez pas cette architecture avec ATARA Core on-chain.**
+Une seule instance doit utiliser le fichier JSON. Pour isoler un test, définir `ATARA_DATA_FILE`
+vers un fichier dédié dans un répertoire privé. Après une erreur de sauvegarde (HTTP 500), vérifier
+le tableau de bord. Une révocation non enregistrée laisse le jeton actif. Pour reprendre une demande
+de paiement après perte de réponse, renvoyer exactement les mêmes paramètres et la même clé
+d’idempotence. Une modification du montant ou du destinataire avec cette clé retourne 409.
+
+Le [stockage du Lab](../../docs/ARCHITECTURE.md) ne garantit ni la résistance aux coupures électriques
+ni les plafonds partagés du Core. Seuls les budgets individuels sont appliqués ici.
 
 Dans le dépôt, la PR #10 démontre séparément les limites MetaMask et la révocation via ERC-4337 sur une blockchain Anvil locale. Cette interface **ne les invoque pas encore**.
 

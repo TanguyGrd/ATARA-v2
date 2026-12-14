@@ -12,6 +12,19 @@ L’agent peut envoyer des requêtes malveillantes, être victime d’une inject
 
 Un agent exécutant du code sous le même compte OS que la CLI sort de ce modèle : il pourrait créer une permission, lire les jetons ou modifier la base. Le socket privé et Bearer ne corrigent pas ce problème. L’administration est isolée de l’agent dans le profil [Compose](ISOLATED_DEPLOYMENT.md) livré et testé. Le signataire futur reste à isoler séparément.
 
+## Cas distinct du Lab web
+
+Dans le simulateur, une panne d’écriture ne doit laisser ni dépense fictive, ni décision,
+ni révocation visible qui disparaîtrait au redémarrage. Les [tests HTTP](../experiments/atara-mvp/test/mvp.test.mjs)
+forcent un échec du renommage et un changement de permission pendant la lecture de la requête.
+Le [test du stockage](../experiments/atara-mvp/test/state-store.test.mjs) interrompt une mutation
+pendant une lecture et une écriture concurrentes.
+
+La garantie suppose une seule instance et un système de fichiers local de confiance avec renommage atomique.
+Une révocation en erreur laisse l’autorisation précédente en vigueur. Arrêter le simulateur en cas
+de doute. Ni verrou interprocessus, ni chiffrement du journal, ni protection contre une restauration
+ou une coupure électrique. Une interruption brutale peut laisser un fichier temporaire privé.
+
 ## Menaces et contrôles vérifiés
 
 | Menace | Contrôle actuel | Preuve automatisée / limite |
