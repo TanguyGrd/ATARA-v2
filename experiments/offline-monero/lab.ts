@@ -6,6 +6,7 @@ import { GuardedDomain } from './domain.ts';
 import { FreshnessClient, enrollFreshness, startFreshnessService } from './freshness/index.ts';
 import { GATEWAY_SCHEMA, OfflineGateway, openCore, gatewayFiles } from './gateway.ts';
 import { SIGNER_SCHEMA, OfflineSigner } from './signer.ts';
+import { installSignerLimits } from './signer-limits.ts';
 import { FakeMoneroWalletRpcAdapter } from './adapter/index.ts';
 import { callLocal, serveLocal } from './ipc.ts';
 import { parsePolicy, fail } from '../../packages/protocol/src/index.ts';
@@ -36,7 +37,8 @@ export function setupLab(rootValue:string,fixedSockets=false):void {
   chmodSync(join(root,'public','agent.token'),0o640);
   const now=Date.now(),policy=parsePolicy({id:'policy-offline',agentId:'agent-offline',network:'monero-stagenet',asset:'XMR',recipients:['mock:merchant'],startsAt:now-1_000,expiresAt:now+86_400_000,maxPerPaymentAtomic:'1000',maxTotalAtomic:'10000',maxDailyAtomic:'10000',humanApprovalAboveAtomic:'0'});
   const store=openCore(join(root,'gateway'));
-  store.setWalletLimit('10000');store.setRecipientLimit('recipient-offline','10000');store.bindRecipientAlias('mock:merchant','recipient-offline');store.registerAgent(policy.agentId,token);store.setAgentLimit(policy.agentId,'10000');store.installPolicy(policy);store.close();
+  const ceiling = '10000', recipientId = 'recipient-offline', alias = 'mock:merchant';
+  store.setWalletLimit(ceiling);store.setRecipientLimit(recipientId,ceiling);store.bindRecipientAlias(alias,recipientId);store.registerAgent(policy.agentId,token);store.setAgentLimit(policy.agentId,ceiling);store.installPolicy(policy);store.close();
   const adapter=new FakeMoneroWalletRpcAdapter({dbPath:join(root,'gateway','wallet.sqlite'),feeAtomic:'10',balanceAtomic:'1000000'});adapter.close();
   GuardedDomain.initialize(join(root,'gateway'),c.walletId,GATEWAY_SCHEMA);
   GuardedDomain.initialize(join(root,'signer'),c.signerWalletId,SIGNER_SCHEMA);
@@ -45,6 +47,11 @@ export function setupLab(rootValue:string,fixedSockets=false):void {
   const gw=new GuardedDomain(join(root,'gateway'),gatewayFiles(join(root,'gateway')),gatewayClient);
   const si=new GuardedDomain(join(root,'signer'),[],signerClient);
   si.db.prepare('INSERT INTO ownerpolicies(id,document,revoked) VALUES (?,?,0)').run(policy.id,JSON.stringify(policy));
+  installSignerLimits(si.db, {
+    wallet: ceiling,
+    agents: [{ id: policy.agentId, limit: ceiling }],
+    recipients: [{ id: recipientId, aliases: [alias], limit: ceiling }],
+  });
   enrollFreshness({databasePath:join(root,'authority','gateway.sqlite'),key:key(root,'authority','fresh-gateway.key'),initial:gw.snapshot()});
   enrollFreshness({databasePath:join(root,'authority','signer.sqlite'),key:key(root,'authority','fresh-signer.key'),initial:si.snapshot()});
   gw.close();si.close();

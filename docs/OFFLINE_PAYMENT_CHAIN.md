@@ -25,11 +25,58 @@ La démonstration CLI lance également l'autorité, le signataire et le gateway 
 2. Le paiement réserve atomiquement le montant **et le plafond de frais**, avec les plafonds existants à trois niveaux. Une politique exigeant une confirmation refuse d'abord `HUMAN_APPROVAL_REQUIRED`.
 3. La CLI propriétaire vérifie le digest intégral de la préparation : montant, destination, frais exacts, demande, fenêtre temporelle et seuil de confirmations fictif. Sa clé Ed25519 de test signe cette intention. Le gateway n'a pas cette clé ; l'agent n'a aucun endpoint d'approbation.
 4. Le domaine du gateway vérifie son état auprès de l'autorité. Toute transition durable est liée par CAS à une empreinte complète de ses bases : registre, témoin de simulation, journal du parcours et wallet fictif.
-5. Le signataire authentifie le grant du gateway, revérifie préparation et approbation, applique sa politique indépendante et ses cumuls, vérifie l'expiration/révocation et consomme les identifiants une seule fois. Il engage son propre domaine auprès de l'autorité avant de produire une preuve. Il revérifie ensuite la fraîcheur du gateway et l'expiration après toute attente.
+5. Le signataire authentifie le grant du gateway, revérifie préparation et approbation, applique sa politique et ses plafonds partagés, vérifie l'expiration/révocation et consomme les identifiants une seule fois. Il engage son propre domaine auprès de l'autorité avant de produire une preuve. Il revérifie ensuite la fraîcheur du gateway et l'expiration après toute attente.
 6. Le gateway vérifie la preuve Ed25519, puis exige que le checkpoint d'autorisation soit resté inchangé avant `submit`. Une mutation concurrente invalide conservativement cette soumission. `fake-signed:` n'est jamais accepté comme une authentification par lui-même.
 7. L'adaptateur conserve sa soumission fictive en SQLite. Le suivi distingue `pending`, `completed`, `failed`, `unknown`. Un échec après autorisation apparaît `unknown`, garde la réservation et interdit toute nouvelle exécution automatique. `failed` ne libère pas non plus le budget.
 
 Exemple : montant `600`, frais exacts `10`, plafond de frais `100` : débit fictif `610`, exposition financière conservée `700`. Dix confirmations appartiennent à la politique **fictive** de cette démonstration et sont liées au digest ; ce n'est pas une règle universelle de Monero.
+
+## Plafonds partagés du signataire fictif
+
+Le registre du gateway applique déjà [CA-01](CA01_SHARED_LIMITS.md). Le
+[signataire](../experiments/offline-monero/signer-limits.ts) recalcule ses propres cumuls avant
+d’émettre une preuve, y compris si une approbation humaine est valide. Chaque domaine signataire
+correspond à un seul portefeuille logique. Le client de fraîcheur est lié au gateway à l’enrôlement.
+Le propriétaire fixe les limites et regroupe les alias par bénéficiaire dans le domaine du signataire.
+L’agent et le gateway ne fournissent ni plafonds ni identifiants de bénéficiaire.
+
+Après vérification de la politique, le même `BEGIN IMMEDIATE` contrôle les trois plafonds à vie.
+Chaque entrée de `used` réserve le montant et les frais maximaux en unités entières, même si les
+frais simulés sont plus faibles. Une insertion unique lie les identifiants anti-rejeu, l’agent,
+le bénéficiaire, la politique et ce coût. Un point de sauvegarde SQLite annule une insertion
+interrompue sans annuler l’avancement de l’horloge de sécurité. Après consommation, une erreur
+de confirmation, une révocation ou une réponse perdue ne rendent pas le budget disponible.
+Le recalcul parcourt tout le journal. Ce choix privilégie la vérifiabilité pour le prototype.
+
+### État existant
+
+Pour une nouvelle expérience, `setupLab` installe les limites avant la première empreinte.
+Pour une ancienne base, la signature reste bloquée avec `SIGNER_LIMITS_REQUIRED`. Ne pas effacer
+les données ni réenrôler le domaine. L’opération de migration interne, réservée au propriétaire,
+s’exécute dans le domaine existant avec l’autorité active.
+
+```ts
+await domain.run(() => installSignerLimits(domain.db, ownerLimits, originalPreparations));
+```
+
+Il faut fournir toutes les préparations originales, même celles des politiques révoquées.
+La migration vérifie les empreintes, identifiants, coûts, politiques et alias. Un élément manquant,
+dupliqué ou incohérent annule l’ensemble de la migration et laisse l’ancienne base bloquée.
+Les dépenses antérieures et les protections anti-rejeu sont conservées. Aucune migration
+automatique ni route d’administration n’est ajoutée. Aucune synchronisation ultérieure des
+limites entre processus n’est supposée.
+
+### Validation ciblée
+
+```sh
+node --test tests/offline-signer-limits.test.ts
+node --test tests/offline-signer.test.ts
+npm run check
+```
+
+La première suite simule le transport de fraîcheur et utilise le vrai journal SQLite du prototype.
+La seconde démarre les services de fraîcheur par socket et vérifie aussi le cas de deux accords
+propriétaires valides au-delà du plafond commun. Les deux utilisent exclusivement des données fictives.
 
 ## Autorité expérimentale et crashs
 
